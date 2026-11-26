@@ -1,0 +1,36 @@
+.jtc-admin .jtc-tab { margin-top: 16px; max-width: 1200px; }
+.jtc-card { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 4px 20px 16px; margin: 0 0 16px; }
+.jtc-card h2 { font-size: 15px; margin: 14px 0 8px; }
+.jtc-card--row { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.jtc-card--warn { border-left: 4px solid #dba617; }
+.jtc-list { margin: 0; }
+.jtc-list li { margin: 8px 0; }
+.jtc-pill { display: inline-block; padding: 1px 8px; border-radius: 99px; background: #f0f0f1; font-size: 12px; }
+.jtc-pill--warn { background: #fcf9e8; color: #8a6100; }
+.jtc-err { color: #b32d2e; }
+.jtc-actions { white-space: nowrap; }
+.jtc-mode { display: inline-block; padding: 4px 10px; border-radius: 4px; font-weight: 600; margin: 4px 0 8px; }
+.jtc-mode--off { background: #f0f0f1; }
+.jtc-mode--test { background: #fcf9e8; color: #8a6100; }
+.jtc-mode--live { background: #edfaef; color: #00701a; }
+.jtc-services tr.jtc-on td:first-child { box-shadow: inset 3px 0 #00a32a; }
+.jtc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 24px; }
+.jtc-grid label span { display: block; font-weight: 600; margin-bottom: 4px; }
+.jtc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.jtc-grid2 textarea { margin-top: 4px; font-size: 12px; }
+.jtc-radio { margin-right: 14px; display: inline-block; margin-bottom: 6px; }
+.jtc-colorfield { display: inline-flex; flex-direction: column; margin: 6px 16px 6px 0; vertical-align: top; }
+.jtc-texts { display: grid; gap: 10px; max-width: 760px; }
+.jtc-texts label code { display: block; margin-bottom: 3px; background: none; padding: 0; color: #646970; }
+.jtc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.jtc-stat { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 14px 16px; }
+.jtc-stat__n { display: block; font-size: 26px; font-weight: 600; line-height: 1.2; }
+.jtc-stat__l { color: #646970; }
+.jtc-bar { display: grid; grid-template-columns: 180px 1fr 48px; gap: 12px; align-items: center; margin: 8px 0; }
+.jtc-bar__track { height: 10px; background: #f0f0f1; border-radius: 99px; overflow: hidden; }
+.jtc-bar__fill { height: 100%; background: #2271b1; }
+.jtc-search { margin: 16px 0 10px; }
+@media (max-width: 782px) {
+	.jtc-card--row, .jtc-grid2 { display: block; }
+	.jtc-stats { grid-template-columns: 1fr 1fr; }
+}
