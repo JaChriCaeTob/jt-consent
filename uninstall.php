@@ -2,7 +2,7 @@
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 global $wpdb;
-foreach ( [ 'jtc_settings', 'jtc_services', 'jtc_custom_services', 'jtc_scan', 'jtc_scan_token', 'jtc_unknown_hosts', 'jtc_new_services', 'jtc_db_version' ] as $opt ) {
+foreach ( [ 'jtc_settings', 'jtc_services', 'jtc_custom_services', 'jtc_scan', 'jtc_scan_token', 'jtc_unknown_hosts', 'jtc_new_services', 'jtc_db_version', 'jtc_rate_window' ] as $opt ) {
 	delete_option( $opt );
 }
 // The consent log is proof of consent; only drop it when explicitly requested.

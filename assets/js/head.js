@@ -17,8 +17,24 @@
 		if (!m) return null;
 		try {
 			var s = JSON.parse(decodeURIComponent(m[1]));
-			if (!s || s.v !== C.v || !s.c) return null;
-			return s;
+			if (!s || s.v !== C.v || !Array.isArray(s.c)) return null;
+			var cats = [];
+			for (var i = 0; i < s.c.length; i++) {
+				if (typeof s.c[i] === 'string' && /^[a-z0-9_-]+$/.test(s.c[i])) cats.push(s.c[i]);
+			}
+			var svcs = {};
+			if (s.s && typeof s.s === 'object' && !Array.isArray(s.s)) {
+				for (var k in s.s) {
+					if (has.call(s.s, k) && /^[a-z0-9:._-]+$/i.test(k)) svcs[k] = !!s.s[k];
+				}
+			}
+			return {
+				v: C.v,
+				id: (typeof s.id === 'string' && /^[0-9a-f-]{36}$/i.test(s.id)) ? s.id.toLowerCase() : uuid(),
+				t: typeof s.t === 'number' ? s.t : Math.floor(Date.now() / 1000),
+				c: cats,
+				s: svcs
+			};
 		} catch (e) { return null; }
 	}
 
@@ -29,7 +45,15 @@
 	}
 
 	function uuid() {
-		if (w.crypto && crypto.randomUUID) return crypto.randomUUID();
+		if (w.crypto && w.crypto.randomUUID) return w.crypto.randomUUID();
+		if (w.crypto && w.crypto.getRandomValues) {
+			var b = new Uint8Array(16);
+			w.crypto.getRandomValues(b);
+			b[6] = (b[6] & 15) | 64;
+			b[8] = (b[8] & 63) | 128;
+			var h = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+			return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+		}
 		return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
 			var r = Math.random() * 16 | 0;
 			return (c === 'x' ? r : (r & 3 | 8)).toString(16);
@@ -247,10 +271,11 @@
 		ph.setAttribute('data-jtc-service', id);
 		var wd = parseInt(el.getAttribute('width'), 10), ht = parseInt(el.getAttribute('height'), 10);
 		if (wd > 0 && ht > 0) ph.style.aspectRatio = wd + ' / ' + ht;
+		var safeLink = (svc.l && /^https?:\/\//i.test(svc.l)) ? svc.l : '';
 		ph.innerHTML = '<div class="jtc-ph__inner"><p class="jtc-ph__text">' + esc(fmt(t.ph_text, id)) + '</p>' +
 			'<div class="jtc-ph__actions"><button type="button" class="jtc-btn jtc-btn--primary" data-jtc-load="' + esc(id) + '">' + esc(t.ph_load) + '</button>' +
 			(id.indexOf('host:') === 0 ? '' : '<button type="button" class="jtc-btn" data-jtc-always="' + esc(id) + '">' + esc(fmt(t.ph_always, id)) + '</button>') + '</div>' +
-			(svc.l ? '<a class="jtc-ph__link" href="' + esc(svc.l) + '" target="_blank" rel="noopener nofollow">' + esc(t.privacy_link) + '</a>' : '') + '</div>';
+			(safeLink ? '<a class="jtc-ph__link" href="' + esc(safeLink) + '" target="_blank" rel="noopener nofollow">' + esc(t.privacy_link) + '</a>' : '') + '</div>';
 		if (el.parentNode) origInsert.call(el.parentNode, ph, el);
 		fitPlaceholder(ph);
 	}
@@ -276,9 +301,13 @@
 		for (var i = 0; i < items.length; i++) {
 			var el = items[i];
 			if (el.classList.contains('jtc-ph')) {
-				// Standalone placeholders (e.g. Elementor video overlay) disappear once allowed.
+				// Standalone placeholders (e.g. Elementor JS video overlay) disappear once allowed.
 				if (!el.hasAttribute('data-jtc-for') && allowed(el.getAttribute('data-jtc-service'), el.getAttribute('data-jtc-category'))) {
-					el.parentNode.removeChild(el);
+					var parent = el.parentNode;
+					if (parent) {
+						if (parent.classList) parent.classList.remove('jtc-has-ph');
+						parent.removeChild(el);
+					}
 				}
 				continue;
 			}
@@ -301,9 +330,9 @@
 			strip(el);
 			el.classList.remove('jtc-hidden');
 			var uid = el.getAttribute('data-jtc-id');
-			if (uid) {
+			if (uid && /^[a-z0-9_-]+$/i.test(uid)) {
 				var ph = d.querySelector('.jtc-ph[data-jtc-for="' + uid + '"]');
-				if (ph) ph.parentNode.removeChild(ph);
+				if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
 			}
 			if (srcDesc.HTMLIFrameElement) srcDesc.HTMLIFrameElement.set.call(el, src); else origSetAttr.call(el, 'src', src);
 		} else if (tag === 'IMG') {
@@ -316,7 +345,7 @@
 			strip(el);
 			origSetAttr.call(el, 'href', h);
 		} else {
-			strip(el); // Generic element (e.g. Elementor placeholder wrapper).
+			strip(el);
 			el.classList.remove('jtc-blocked');
 		}
 		next();
@@ -331,7 +360,6 @@
 	function runScript(old, done) {
 		var src = old.getAttribute('data-jtc-src');
 		var type = old.getAttribute('data-jtc-type');
-		// Dynamically created and still attached: revive the same element so its onload handlers survive.
 		if (old.__jtcDyn && src && old.isConnected) {
 			strip(old);
 			if (type) origSetAttr.call(old, 'type', type); else old.removeAttribute('type');
@@ -339,6 +367,7 @@
 			srcDesc.HTMLScriptElement ? srcDesc.HTMLScriptElement.set.call(old, src) : origSetAttr.call(old, 'src', src);
 			return done();
 		}
+		if (!old.parentNode) return done();
 		var s = d.createElement('script');
 		for (var i = 0; i < old.attributes.length; i++) {
 			var a = old.attributes[i];
@@ -392,7 +421,7 @@
 		var body = JSON.stringify({ id: state.id, a: action, c: state.c, s: state.s || {}, v: C.v, u: location.pathname });
 		try {
 			if (navigator.sendBeacon) navigator.sendBeacon(C.log, new Blob([body], { type: 'application/json' }));
-			else fetch(C.log, { method: 'POST', body: body, keepalive: true, headers: { 'Content-Type': 'application/json' } });
+			else fetch(C.log, { method: 'POST', body: body, keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } });
 		} catch (e) { /* ignore */ }
 	}
 
@@ -446,7 +475,7 @@
 	/* ------------------------------------------------------------------ boot */
 
 	d.addEventListener('click', function (e) {
-		var b = e.target.closest && e.target.closest('[data-jtc-load],[data-jtc-always],a[href="#jtc-settings"],.jtc-open-settings');
+		var b = e.target && e.target.closest && e.target.closest('[data-jtc-load],[data-jtc-always],a[href="#jtc-settings"],.jtc-open-settings');
 		if (!b) return;
 		e.preventDefault();
 		if (b.hasAttribute('data-jtc-load')) w.JTConsent.allowService(b.getAttribute('data-jtc-load'), false);

@@ -21,9 +21,9 @@ The HTML is the same no matter what the visitor has consented to, so page caches
 
 ## Elementor
 
-- Nothing is blocked inside the editor or preview.
-- Video widgets (YouTube, Vimeo, Dailymotion) get a click-to-load overlay. The player API is held back until consent, and then Elementor starts the player itself.
-- Banner colours and font come from the kit (`--e-global-color-primary` and the text colour/font). This can be turned off.
+- Nothing is blocked inside an authenticated editor or preview session.
+- Video widgets (YouTube, Vimeo, Dailymotion) get a single click-to-load overlay whether server-rendered or JS-initialised. The player API is held back until consent, and then Elementor starts the player itself.
+- **Standard Kit styling:** Banner, placeholders, floating button, `[jtc_cookie_list]`, `[jtc_privacy_texts]` and `[jtc_consent_status]` automatically pull global colours, typography, button colours and corner radii directly from Elementor's active Standard Kit (with automatic WCAG contrast protection).
 - Any button or link pointing to `#jtc-settings` reopens the settings.
 
 ## Shortcodes
@@ -57,14 +57,3 @@ Filters: `jtc_catalog`, `jtc_integrations`, `jtc_should_block`, `jtc_allowed_hos
 ## Consent log
 
 Each log entry holds a random consent ID (the same ID the visitor's cookie holds), the choice, the config version, the path and a UTC timestamp. No IP address or user agent is stored. Entries are deleted automatically after a configurable period (default 3 years). Admins can export the log as CSV.
-
-## Installation
-
-1. Download this repository as a ZIP (Code → Download ZIP) or clone it into `wp-content/plugins/`.
-2. Activate the plugin under **Plugins** in WordPress.
-
-Requirements: WordPress 6.4+ and PHP 8.1+.
-
-## License
-
-GPL-2.0-or-later, see [LICENSE](LICENSE). Made by [Jacob Tobies](https://jacobtobies.de), web developer in Nürnberg.

@@ -23,6 +23,7 @@ final class Privacy {
 	}
 
 	public static function shortcode( $atts ): string {
+		Frontend::enqueue_styles();
 		$a = shortcode_atts( [ 'heading' => 'h3' ], $atts );
 		return '<div class="jtc-privacy">' . self::render( in_array( $a['heading'], [ 'h2', 'h3', 'h4' ], true ) ? $a['heading'] : 'h3' ) . '</div>';
 	}

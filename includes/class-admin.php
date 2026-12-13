@@ -12,7 +12,7 @@ final class Admin {
 		add_action( 'admin_menu', [ __CLASS__, 'menu' ] );
 		add_action( 'admin_enqueue_scripts', [ __CLASS__, 'assets' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'notices' ] );
-		foreach ( [ 'save', 'scan', 'fix', 'reconsent', 'export', 'service', 'host', 'dismiss' ] as $a ) {
+		foreach ( [ 'save', 'scan', 'fix', 'reconsent', 'export', 'service', 'host', 'dismiss', 'golive' ] as $a ) {
 			add_action( 'admin_post_jtc_' . $a, [ __CLASS__, 'handle_' . $a ] );
 		}
 		add_filter( 'plugin_action_links_' . plugin_basename( JTC_FILE ), static function ( $links ) {
@@ -151,6 +151,12 @@ final class Admin {
 		self::back( 'services' );
 	}
 
+	public static function handle_golive(): void {
+		self::guard( 'golive' );
+		Settings::update( [ 'mode' => 'live' ] );
+		self::back( sanitize_key( $_GET['tab'] ?? 'dashboard' ), 'saved' ); // phpcs:ignore
+	}
+
 	public static function handle_export(): void {
 		self::guard( 'export' );
 		Consent_Log::export_csv();
@@ -182,7 +188,7 @@ final class Admin {
 			'provider' => sanitize_text_field( $in['provider'] ?? '' ),
 			'country'  => sanitize_text_field( $in['country'] ?? '' ),
 			'category' => in_array( $in['category'] ?? '', Settings::categories(), true ) ? $in['category'] : 'marketing',
-			'privacy'  => esc_url_raw( $in['privacy'] ?? '' ),
+			'privacy'  => esc_url_raw( $in['privacy'] ?? '', [ 'http', 'https' ] ),
 			'src'      => array_map( 'sanitize_text_field', $split( $in['src'] ?? '' ) ),
 			'inline'   => array_map( 'sanitize_text_field', $split( $in['inline'] ?? '' ) ),
 			'cookies'  => array_map( 'sanitize_text_field', $split( $in['cookies'] ?? '' ) ),
@@ -280,7 +286,8 @@ final class Admin {
 			'test' => $de ? 'Testmodus – Banner & Blockierung nur für eingeloggte Admins' : 'Test mode – banner & blocking for logged-in admins only',
 			'live' => $de ? 'Live – für alle Besucher aktiv' : 'Live – active for all visitors',
 		];
-		printf( '<p class="jtc-mode jtc-mode--%s">%s</p>', esc_attr( $mode ), esc_html( $txt[ $mode ] ?? '' ) );
+		$btn  = 'live' !== $mode ? ' ' . self::action_link( 'golive', [ 'tab' => sanitize_key( $_GET['tab'] ?? 'dashboard' ) ], $de ? 'Jetzt Live schalten' : 'Switch Live now', 'button button-small button-primary' ) : ''; // phpcs:ignore
+		printf( '<p class="jtc-mode jtc-mode--%s">%s%s</p>', esc_attr( $mode ), esc_html( $txt[ $mode ] ?? '' ), $btn ); // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 
 	private static function post_form_open( string $action, string $tab = '' ): void {
@@ -526,7 +533,7 @@ final class Admin {
 		echo '</td></tr>';
 
 		echo '<tr><th>' . esc_html( $de ? 'Design' : 'Design' ) . '</th><td>';
-		$check( 'use_elementor_kit', $de ? 'Schrift aus dem Elementor-Kit übernehmen' : 'Use the Elementor kit font', $s['use_elementor_kit'], $de ? 'Nutzt die globale Text-Schrift des Kits.' : 'Uses the kit\'s global text font.' );
+		$check( 'use_elementor_kit', $de ? 'Alle Farben, Schriften & Button-Stile automatisch aus dem Elementor Standard-Kit übernehmen (empfohlen)' : 'Pull all colours, fonts & button styles automatically from the Elementor Standard Kit (recommended)', $s['use_elementor_kit'], $de ? 'Übernimmt globale Farben, Schriften, Button-Stile und Radien direkt aus den Elementor Website-Einstellungen inkl. automatischer Kontrastprüfung. Die Farbfelder unten dienen nur als Fallback, wenn diese Option deaktiviert ist.' : 'Inherits global colours, fonts, button styles and radii directly from Elementor Site Settings with automatic WCAG contrast protection. The fields below only apply when unchecked.' );
 		foreach ( [ 'color_bg' => $de ? 'Hintergrund' : 'Background', 'color_text' => 'Text', 'color_heading' => $de ? 'Überschrift & Links' : 'Heading & links', 'color_primary' => $de ? 'Buttons & Akzent' : 'Buttons & accent', 'color_primary_text' => $de ? 'Button-Text' : 'Button text' ] as $k => $l ) {
 			echo '<span class="jtc-colorfield"><span>' . esc_html( $l ) . '</span><input type="text" class="jtc-color" name="jtc[' . esc_attr( $k ) . ']" value="' . esc_attr( $s[ $k ] ) . '"></span>';
 		}

@@ -137,7 +137,7 @@ final class Scanner {
 		$out    = [];
 		foreach ( $active as $file ) {
 			$slug = str_contains( $file, '/' ) ? dirname( $file ) : basename( $file, '.php' );
-			if ( 'jt-consent' === $slug ) {
+			if ( 'jt-consent' === $slug || 'jt-suite' === $slug ) {
 				continue;
 			}
 			$info = $all[ $file ] ?? [ 'Name' => $slug, 'Version' => '' ];

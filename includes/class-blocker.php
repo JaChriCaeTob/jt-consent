@@ -54,7 +54,10 @@ final class Blocker {
 		if ( '' === $html || false === stripos( $html, '<html' ) || ! self::is_html_response() ) {
 			return $html;
 		}
-		$result = self::rewrite( $html, true );
+		self::$found   = [];
+		self::$unknown = [];
+		self::$counter = 0;
+		$result        = self::rewrite( $html, true );
 		self::remember();
 		return $result;
 	}
@@ -94,7 +97,7 @@ final class Blocker {
 		}
 
 		$out = self::pass( '#<iframe\b([^>]*)>(.*?)</iframe>#is', $out, [ __CLASS__, 'cb_iframe' ] );
-		$out = self::pass( '#<div\b([^>]*\bdata-widget_type=["\']video\.default["\'][^>]*)>#i', $out, [ __CLASS__, 'cb_elementor_video' ] );
+		$out = self::pass( '#<div\b([^>]*\bdata-widget_type=["\']video\.default["\'][^>]*)>((?:(?!data-element_type=).){0,2500})#is', $out, [ __CLASS__, 'cb_elementor_video' ] );
 		$out = self::pass( '#<img\b([^>]*?)/?>#i', $out, [ __CLASS__, 'cb_img' ] );
 		$out = self::pass( '#<link\b([^>]*?)/?>#i', $out, [ __CLASS__, 'cb_link' ] );
 
@@ -181,11 +184,11 @@ final class Blocker {
 		if ( ! $id ) {
 			return $m[0];
 		}
-		$uid                       = 'jtc' . ( ++self::$counter );
-		$attrs['data-jtc-src']     = $attrs[ $key ];
-		$attrs['data-jtc-service'] = [ 'v' => $id, 'q' => '"' ];
+		$uid                        = 'jtc' . ( ++self::$counter );
+		$attrs['data-jtc-src']      = $attrs[ $key ];
+		$attrs['data-jtc-service']  = [ 'v' => $id, 'q' => '"' ];
 		$attrs['data-jtc-category'] = [ 'v' => $cat, 'q' => '"' ];
-		$attrs['data-jtc-id']      = [ 'v' => $uid, 'q' => '"' ];
+		$attrs['data-jtc-id']       = [ 'v' => $uid, 'q' => '"' ];
 		unset( $attrs['src'], $attrs['data-src'] );
 		$attrs['class'] = [ 'v' => trim( ( $attrs['class']['v'] ?? '' ) . ' jtc-hidden' ), 'q' => '"' ];
 
@@ -195,13 +198,14 @@ final class Blocker {
 	}
 
 	/**
-	 * Elementor video widget: the player is built by JS from data-settings, so there is no iframe.
-	 * The runtime holds back the player API; here we add the click-to-load overlay. Done on the final
-	 * HTML (not in a render hook) so Elementor's element cache cannot drop it.
+	 * Elementor video widget: when built via JS from data-settings (no server-rendered <iframe>),
+	 * add a single click-to-load overlay. If cb_iframe already added a placeholder inside the widget,
+	 * skip so we never render two stacked placeholders.
 	 */
 	private static function cb_elementor_video( array $m ): string {
 		$attrs = self::parse_attrs( $m[1] );
-		if ( isset( $attrs['data-jtc-service'] ) ) {
+		$inner = $m[2] ?? '';
+		if ( isset( $attrs['data-jtc-service'] ) || str_contains( $inner, 'data-jtc-for=' ) || str_contains( $inner, 'jtc-ph' ) ) {
 			return $m[0];
 		}
 		$settings = json_decode( html_entity_decode( (string) ( $attrs['data-settings']['v'] ?? '' ), ENT_QUOTES ), true );
@@ -210,10 +214,10 @@ final class Blocker {
 		if ( ! $id || 'necessary' === Services::category( $id ) ) {
 			return $m[0];
 		}
-		self::$found[ $id ] = true;
+		self::$found[ $id ]        = true;
 		$attrs['class']            = [ 'v' => trim( ( $attrs['class']['v'] ?? '' ) . ' jtc-has-ph' ), 'q' => '"' ];
 		$attrs['data-jtc-service'] = [ 'v' => $id, 'q' => '"' ];
-		return '<div' . self::build_attrs( $attrs ) . '>' . Frontend::placeholder_html( $id, '', 0, 0, 'jtc-ph--el' );
+		return '<div' . self::build_attrs( $attrs ) . '>' . Frontend::placeholder_html( $id, '', 0, 0, 'jtc-ph--el' ) . $inner;
 	}
 
 	private static function cb_img( array $m ): string {
@@ -246,8 +250,6 @@ final class Blocker {
 		$hint = (bool) preg_match( '/\b(preconnect|dns-prefetch|preload|prefetch|prerender|modulepreload)\b/', $rel );
 		$id   = Services::match_url( $href );
 		if ( ! $id && $hint ) {
-			// Bare host hint (e.g. WordPress' automatic dns-prefetch): drop it if the host belongs to a
-			// blockable service or is unknown in strict mode. Not recorded as a detection.
 			$hid = Services::match_host( (string) wp_parse_url( str_starts_with( $href, '//' ) ? 'https:' . $href : $href, PHP_URL_HOST ) );
 			if ( ( $hid && 'necessary' !== Services::category( $hid ) ) || ( ! $hid && Settings::get( 'strict' ) && self::external_host( $href ) ) ) {
 				return '';
@@ -266,7 +268,6 @@ final class Blocker {
 		if ( ! empty( $def['font'] ) && ! Settings::get( 'block_google_fonts' ) ) {
 			return $m[0]; // Reported in the scan; blocking fonts would break the design.
 		}
-		// Resource hints already leak the visitor's IP: drop them.
 		if ( $hint ) {
 			return '';
 		}
@@ -330,7 +331,7 @@ final class Blocker {
 
 	/* ---------------------------------------------------------------- attributes */
 
-	/** @return array<string,array{v:string,q:string}> name => [value, quote]. Values stay HTML-encoded. */
+	/** @return array<string,array{v:?string,q:string}> name => [value, quote]. Values stay HTML-encoded. */
 	public static function parse_attrs( string $s ): array {
 		$out = [];
 		if ( preg_match_all( '/([^\s=\/"\'>]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+)))?/', $s, $mm, PREG_SET_ORDER ) ) {
@@ -373,12 +374,15 @@ final class Blocker {
 
 	/** Services blocked on a real page but not yet in the banner get added automatically. */
 	private static function remember(): void {
-		if ( ! self::$found && ! self::$unknown ) {
+		if ( ( ! self::$found && ! self::$unknown ) || is_404() ) {
 			return;
 		}
-		$state = Services::state();
-		$path  = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$added = false;
+		$state   = Services::state();
+		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore
+		// Strip query string so personal tokens/emails never end up in service discovery metadata.
+		$clean   = (string) wp_parse_url( $raw_uri, PHP_URL_PATH );
+		$path    = substr( '/' . ltrim( sanitize_text_field( $clean ), '/' ), 0, 190 );
+		$added   = false;
 		foreach ( array_keys( self::$found ) as $id ) {
 			if ( empty( $state[ $id ] ) ) {
 				$added = Services::detect( $id, 'runtime', $path ) || $added;

@@ -31,7 +31,6 @@
 		views.main.hidden = name !== 'main';
 		views.settings.hidden = name !== 'settings';
 		if (name === 'settings') syncToggles();
-		// Focus the dialog itself: screen readers announce it, and no button looks pre-selected.
 		dialog.focus({ preventScroll: true });
 	}
 
@@ -49,7 +48,17 @@
 	}
 
 	function svcBoxes(cat) {
-		return $all('[data-jtc-toggle-svc][data-jtc-svc-cat="' + cat + '"]');
+		return $all('[data-jtc-toggle-svc]').filter(function (b) {
+			return b.getAttribute('data-jtc-svc-cat') === cat;
+		});
+	}
+
+	function findCatBox(cat) {
+		var boxes = $all('[data-jtc-toggle-cat]');
+		for (var i = 0; i < boxes.length; i++) {
+			if (boxes[i].getAttribute('data-jtc-toggle-cat') === cat) return boxes[i];
+		}
+		return null;
 	}
 
 	function updateCatState(catBox) {
@@ -70,11 +79,9 @@
 			if (cb.checked && !cb.indeterminate) {
 				cats.push(cat);
 			} else if (boxes.length) {
-				// Partial selection: grant per service, category stays off.
 				boxes.forEach(function (b) { if (b.checked) services[b.getAttribute('data-jtc-toggle-svc')] = true; });
 			}
 		});
-		// Explicitly denied services inside granted categories.
 		$all('[data-jtc-toggle-svc]').forEach(function (b) {
 			var c = b.getAttribute('data-jtc-svc-cat');
 			if (cats.indexOf(c) > -1 && !b.checked) services[b.getAttribute('data-jtc-toggle-svc')] = false;
@@ -83,7 +90,7 @@
 	}
 
 	root.addEventListener('click', function (e) {
-		var b = e.target.closest('[data-jtc-action]');
+		var b = e.target && e.target.closest && e.target.closest('[data-jtc-action]');
 		if (!b) return;
 		var a = b.getAttribute('data-jtc-action');
 		if (a === 'accept') { API.acceptAll(); hide(); }
@@ -99,12 +106,11 @@
 			svcBoxes(t.getAttribute('data-jtc-toggle-cat')).forEach(function (b) { b.checked = t.checked; });
 			t.indeterminate = false;
 		} else if (t.hasAttribute('data-jtc-toggle-svc')) {
-			var cb = root.querySelector('[data-jtc-toggle-cat="' + t.getAttribute('data-jtc-svc-cat') + '"]');
+			var cb = findCatBox(t.getAttribute('data-jtc-svc-cat'));
 			if (cb) updateCatState(cb);
 		}
 	});
 
-	// Keep keyboard focus inside the dialog while it is modal.
 	root.addEventListener('keydown', function (e) {
 		if (e.key === 'Escape' && API.decided()) { hide(); return; }
 		if (e.key !== 'Tab' || dialog.getAttribute('aria-modal') !== 'true') return;
@@ -119,18 +125,25 @@
 	if (floatBtn) floatBtn.addEventListener('click', function () { show('settings'); });
 	d.addEventListener('jtc:open', function () { show('settings'); });
 
-	// Status shortcode
+	function catLabel(cat) {
+		var rows = $all('[data-jtc-cat]');
+		for (var i = 0; i < rows.length; i++) {
+			if (rows[i].getAttribute('data-jtc-cat') === cat) {
+				var lab = rows[i].querySelector('.jtc-cat__label');
+				if (lab) return lab.textContent;
+			}
+		}
+		return cat;
+	}
+
 	function renderStatus() {
 		var st = API.get();
 		$doc('[data-jtc-status-id]').forEach(function (el) { el.textContent = st ? st.id : '–'; });
 		$doc('[data-jtc-status-date]').forEach(function (el) { el.textContent = st ? new Date(st.t * 1000).toLocaleString() : '–'; });
 		$doc('[data-jtc-status-cats]').forEach(function (el) {
-			if (!st) { el.textContent = '–'; return; }
-			var names = st.c.map(function (c) {
-				var lab = root.querySelector('[data-jtc-cat="' + c + '"] .jtc-cat__label');
-				return lab ? lab.textContent : c;
-			});
-			el.textContent = names.length ? names.join(', ') : (root.querySelector('[data-jtc-cat="necessary"] .jtc-cat__label') || { textContent: '–' }).textContent;
+			if (!st || !Array.isArray(st.c)) { el.textContent = '–'; return; }
+			var names = st.c.map(catLabel);
+			el.textContent = names.length ? names.join(', ') : catLabel('necessary');
 		});
 	}
 	function $doc(sel) { return Array.prototype.slice.call(d.querySelectorAll(sel)); }

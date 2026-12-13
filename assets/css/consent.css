@@ -1,21 +1,23 @@
-/* JT Consent — banner, placeholders, floating button.
- * Design tokens come from --jtc-* (printed inline from the settings). Defaults match jacobtobies.de:
- * white cards with a navy top rule, 3px-radius buttons with a 3px border, Roboto. */
+/* JT Consent — banner, placeholders, floating button, shortcodes.
+ * All design tokens (--jtc-*) pull automatically from Elementor's active Standard Kit
+ * (--e-global-color-*, --e-global-typography-*, and Kit Theme Style button/background settings). */
 .jtc-hidden { display: none !important; }
 .jtc-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.jtc, .jtc-ph, .jtc-float.jtc-float {
+.jtc, .jtc-ph, .jtc-float.jtc-float, .jtc-cookie-list, .jtc-privacy, .jtc-status {
 	--_bg: var(--jtc-bg, #fff);
-	--_tx: var(--jtc-text, #444);
-	--_hd: var(--jtc-heading, #01001f);
-	--_pr: var(--jtc-primary, #01001f);
+	--_tx: var(--jtc-text, var(--e-global-color-text, #334155));
+	--_hd: var(--jtc-heading, var(--e-global-color-primary, #0f172a));
+	--_pr: var(--jtc-primary, var(--e-global-color-accent, var(--e-global-color-primary, #0f172a)));
 	--_pt: var(--jtc-primary-text, #fff);
-	--_r: var(--jtc-radius, 6px);
-	--_br: var(--jtc-btn-radius, 3px);
-	--_line: color-mix(in srgb, var(--_hd) 13%, transparent);
+	--_r: var(--jtc-radius, 8px);
+	--_br: var(--jtc-btn-radius, 4px);
+	--_bw: var(--jtc-btn-border, 2px);
+	--_line: color-mix(in srgb, var(--_hd) 14%, transparent);
 	--_soft: color-mix(in srgb, var(--_hd) 4%, var(--_bg));
 	--_shadow: 0 18px 50px color-mix(in srgb, var(--_hd) 14%, transparent), 0 2px 6px color-mix(in srgb, var(--_hd) 6%, transparent);
-	font-family: var(--jtc-font, inherit);
+	font-family: var(--jtc-font, var(--e-global-typography-text-font-family, inherit));
+	font-weight: var(--jtc-font-weight, var(--e-global-typography-text-font-weight, 400));
 	box-sizing: border-box;
 	-webkit-font-smoothing: antialiased;
 }
@@ -57,32 +59,40 @@
 .jtc--modal.jtc--legal { align-items: flex-end; pointer-events: none; }
 .jtc--modal.jtc--legal .jtc__backdrop { display: none; }
 
-/* ---------- Typography ---------- */
-.jtc__title { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -.01em; color: var(--_hd); margin: 0 0 10px; }
+/* ---------- Typography (Standard Kit primary/heading + text) ---------- */
+.jtc__title {
+	font-family: var(--jtc-heading-font, var(--e-global-typography-primary-font-family, inherit));
+	font-size: 20px; line-height: 1.25;
+	font-weight: var(--jtc-heading-weight, var(--e-global-typography-primary-font-weight, 700));
+	letter-spacing: -.01em; color: var(--_hd); margin: 0 0 10px;
+}
 .jtc__msg { margin: 0; }
 .jtc a { color: var(--_hd); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .jtc a:hover { text-decoration-thickness: 2px; }
 .jtc__legal { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--_line); font-size: 13px; color: color-mix(in srgb, var(--_tx) 85%, transparent); }
 .jtc__legal a { font-weight: 400; color: inherit; }
 
-/* ---------- Buttons (mirror the site's Elementor buttons) ---------- */
+/* ---------- Buttons (mirror the site's Standard Kit buttons) ---------- */
 .jtc__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
 .jtc__actions .jtc-btn--ghost { grid-column: 1 / -1; }
 
 :is(.jtc, .jtc-ph) .jtc-btn {
 	appearance: none; cursor: pointer; margin: 0;
-	font-family: var(--jtc-font, inherit); font-size: 15px; font-weight: 600; line-height: 1.2; font-style: normal; letter-spacing: normal; text-transform: none; text-align: center;
+	font-family: var(--jtc-btn-font, var(--e-global-typography-accent-font-family, inherit));
+	font-size: 15px;
+	font-weight: var(--jtc-btn-weight, var(--e-global-typography-accent-font-weight, 600));
+	line-height: 1.2; font-style: normal; letter-spacing: normal; text-transform: none; text-align: center;
 	padding: 12px 20px; min-height: 48px;
-	border-radius: var(--_br); border: 3px solid var(--_pr);
+	border-radius: var(--_br); border: var(--_bw) solid var(--_pr);
 	background: transparent; color: var(--_pr);
-	transition: background-color .25s, color .25s, box-shadow .25s, transform .25s;
+	transition: background-color .22s, color .22s, box-shadow .22s, transform .22s;
 }
 :is(.jtc, .jtc-ph) .jtc-btn--primary { background: var(--_pr); color: var(--_pt); }
 :is(.jtc, .jtc-ph) .jtc-btn:hover { box-shadow: 0 8px 20px color-mix(in srgb, var(--_pr) 22%, transparent); transform: translateY(-1px); }
-:is(.jtc, .jtc-ph) .jtc-btn--primary:hover { background: color-mix(in srgb, var(--_pr) 88%, #fff); border-color: color-mix(in srgb, var(--_pr) 88%, #fff); }
+:is(.jtc, .jtc-ph) .jtc-btn--primary:hover { background: color-mix(in srgb, var(--_pr) 88%, #fff); border-color: color-mix(in srgb, var(--_pr) 88%, #fff); color: var(--_pt); }
 :is(.jtc, .jtc-ph) .jtc-btn:not(.jtc-btn--primary):hover { background: var(--_pr); color: var(--_pt); }
 :is(.jtc, .jtc-ph) .jtc-btn:active { transform: none; box-shadow: none; }
-/* Theme resets (e.g. Hello Elementor) colour every button on :focus — keep ours. */
+/* Theme resets (e.g. Hello Elementor) colour every button on :focus — keep Standard Kit colours. */
 :is(.jtc, .jtc-ph) .jtc-btn:focus:not(:hover) { background: transparent; color: var(--_pr); }
 :is(.jtc, .jtc-ph) .jtc-btn--primary:focus:not(:hover) { background: var(--_pr); color: var(--_pt); }
 .jtc-float.jtc-float:focus:not(:hover) { background: var(--_bg); color: var(--_pr); }
@@ -111,7 +121,7 @@
 .jtc-svc { margin: 0 16px 12px; padding: 12px 14px; border-radius: calc(var(--_r) - 2px); background: var(--_soft); font-size: 13.5px; line-height: 1.55; }
 .jtc-svc__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--_hd); }
 .jtc-svc__meta { margin: 6px 0 0; }
-.jtc-svc code, .jtc-cookie-list code { font-size: .92em; background: none; padding: 0; color: inherit; word-break: break-word; }
+.jtc-svc code, .jtc-cookie-list code, .jtc-status code { font-size: .92em; background: none; padding: 0; color: inherit; word-break: break-word; }
 
 .jtc-switch { position: relative; display: inline-flex; cursor: pointer; flex: none; }
 .jtc-switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; z-index: 1; }
@@ -126,7 +136,7 @@
 .jtc-switch--sm .jtc-switch__ui::after { width: 14px; height: 14px; }
 .jtc-switch--sm input:checked + .jtc-switch__ui::after { transform: translateX(16px); }
 
-/* ---------- Floating reopen button (like the site's round slider arrows) ---------- */
+/* ---------- Floating reopen button ---------- */
 .jtc-float.jtc-float {
 	position: fixed; bottom: 20px; z-index: 2147482999; width: 48px; height: 48px; border-radius: 50%;
 	display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
@@ -158,20 +168,29 @@
 .elementor-widget-video.jtc-has-ph, .elementor-widget-google_maps.jtc-has-ph { position: relative; }
 .elementor-widget-video.jtc-has-ph .elementor-wrapper { min-height: 260px; }
 
-/* ---------- Cookie list shortcode ---------- */
+/* ---------- Cookie list, privacy & status shortcodes (Standard Kit tokens) ---------- */
+.jtc-cookie-list, .jtc-privacy, .jtc-status { color: var(--_tx); }
+.jtc-cookie-list h3, .jtc-privacy h2, .jtc-privacy h3, .jtc-privacy h4 {
+	font-family: var(--jtc-heading-font, var(--e-global-typography-primary-font-family, inherit));
+	font-weight: var(--jtc-heading-weight, var(--e-global-typography-primary-font-weight, 700));
+	color: var(--_hd);
+}
 .jtc-cookie-list table { width: 100%; border-collapse: collapse; margin: 0 0 28px; font-size: .92em; }
-.jtc-cookie-list th, .jtc-cookie-list td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid rgba(1, 0, 31, .13); }
-.jtc-cookie-list th { color: #01001f; font-weight: 600; }
+.jtc-cookie-list th, .jtc-cookie-list td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--_line); }
+.jtc-cookie-list th { color: var(--_hd); font-weight: 600; }
+.jtc-cookie-list a, .jtc-privacy a, .jtc-status a { color: var(--_pr); text-decoration: underline; text-underline-offset: 2px; }
+.jtc-status { padding: 16px 18px; border: 1px solid var(--_line); border-radius: var(--_r); background: var(--_soft); margin: 16px 0; }
+.jtc-status p { margin: 0 0 8px; }
+.jtc-status p:last-child { margin-bottom: 0; }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 640px) {
 	.jtc { padding: 10px; }
-	.jtc__dialog { padding: 22px 20px 18px; font-size: 14.5px; }
+	.jtc__dialog { padding: 20px 18px 16px; font-size: 14.5px; line-height: 1.55; }
 	.jtc__title { font-size: 18px; }
 	.jtc--bar { padding: 0; }
 	.jtc--bar .jtc__view--main { display: block; }
 	.jtc--bar .jtc__view--main .jtc__actions { width: auto; margin-top: 18px; }
-	.jtc__dialog { padding: 20px 18px 16px; line-height: 1.55; }
 	.jtc__actions { gap: 8px; margin-top: 16px; }
 	:is(.jtc, .jtc-ph) .jtc-btn { min-height: 46px; padding: 10px 12px; font-size: 14.5px; }
 	.jtc__legal { margin-top: 12px; padding-top: 10px; }

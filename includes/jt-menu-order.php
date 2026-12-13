@@ -1,7 +1,7 @@
 <?php
 /**
- * Shared by all JT plugins (JT Billing, JT Consent, JT Tracking): keeps their admin menu entries
- * together, in a fixed order, at the position of the first JT entry. Ship this same file in every
+ * Shared by all JT plugins (JT Suite, JT Header/Footer, JT Billing, JT Consent, JT Tracking): keeps their admin menu
+ * entries together, in a fixed order, at the position of the first JT entry. Ship this same file in every
  * JT plugin; the function_exists guard makes sure it only runs once.
  *
  * Matching is by menu title ("JT …"), so it works without knowing each plugin's slug or position.
@@ -15,7 +15,10 @@ if ( ! function_exists( 'jt_admin_menu_order' ) ) {
 		if ( ! is_array( $order ) || ! is_array( $menu ) ) {
 			return $order;
 		}
-		$preferred = apply_filters( 'jt_admin_menu_order', [ 'jt billing', 'jt consent', 'jt tracking' ] );
+		$preferred = apply_filters(
+			'jt_admin_menu_order',
+			[ 'jt suite', 'jt header/footer', 'jt billing', 'jt consent', 'jt tracking' ]
+		);
 
 		$titles = [];
 		foreach ( $menu as $item ) {

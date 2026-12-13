@@ -5,10 +5,12 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Banner, runtime bootstrap, placeholders, script center and shortcodes.
+ * All visual tokens (colours, fonts, weights, button border/radius) pull directly from the Elementor Standard Kit.
  */
 final class Frontend {
 
-	private static bool $head_printed = false;
+	private static bool $head_printed   = false;
+	private static bool $styles_printed = false;
 
 	public static function init(): void {
 		add_action( 'wp', [ __CLASS__, 'boot' ] );
@@ -34,9 +36,17 @@ final class Frontend {
 		add_action( 'wp_footer', [ __CLASS__, 'print_scripts_footer' ], 99 );
 	}
 
-	public static function enqueue(): void {
+	public static function enqueue_styles(): void {
+		if ( self::$styles_printed ) {
+			return;
+		}
+		self::$styles_printed = true;
 		wp_enqueue_style( 'jtc', JTC_URL . 'assets/css/consent.css', [], JTC_VERSION );
 		wp_add_inline_style( 'jtc', self::css_vars() );
+	}
+
+	public static function enqueue(): void {
+		self::enqueue_styles();
 		wp_enqueue_script( 'jtc-banner', JTC_URL . 'assets/js/banner.js', [], JTC_VERSION, [ 'in_footer' => true, 'strategy' => 'defer' ] );
 	}
 
@@ -44,20 +54,46 @@ final class Frontend {
 		$s   = Settings::all();
 		$d   = Settings::defaults();
 		$col = static fn( $k ) => Settings::sanitize_color( $s[ $k ] ?? '', $d[ $k ] );
-		// Only the font is taken from the Elementor kit: kit colours are often set up for other
-		// purposes (e.g. a white "Primary" for text on dark headers) and would break contrast.
-		$kit = ! empty( $s['use_elementor_kit'] ) && Elementor::active();
+		$r   = max( 0, min( 32, (int) $s['radius'] ) ) . 'px';
+		$br  = max( 0, min( 32, (int) $s['btn_radius'] ) ) . 'px';
+
+		// Default & recommended: pull all colours, typography, button styles & radii from the Elementor Standard Kit.
+		if ( ! empty( $s['use_elementor_kit'] ) ) {
+			$kit  = Elementor::kit_tokens();
+			$b_r  = $kit['btn_radius'] ?? $br;
+			$card = ( null !== $kit['btn_radius'] && preg_match( '/^(\d+(?:\.\d+)?)px$/', $kit['btn_radius'], $m ) )
+				? max( 4, min( 24, (int) round( max( (float) $m[1], 6 ) ) ) ) . 'px'
+				: $r;
+
+			// Scope to body & our elements so Elementor's kit CSS custom properties (defined on body.elementor-kit-*) resolve cleanly.
+			return '.jtc,.jtc-ph,.jtc-float,.jtc-cookie-list,.jtc-privacy,.jtc-status{' .
+				'--jtc-bg:' . $kit['bg'] . ';' .
+				'--jtc-text:' . $kit['text'] . ';' .
+				'--jtc-heading:' . $kit['heading'] . ';' .
+				'--jtc-primary:' . $kit['primary'] . ';' .
+				'--jtc-primary-text:' . $kit['primary_text'] . ';' .
+				'--jtc-radius:' . $card . ';' .
+				'--jtc-btn-radius:' . $b_r . ';' .
+				'--jtc-btn-border:' . (int) $kit['btn_border_px'] . 'px;' .
+				'--jtc-font:' . $kit['font'] . ';' .
+				'--jtc-font-weight:' . $kit['font_weight'] . ';' .
+				'--jtc-heading-font:' . $kit['heading_font'] . ';' .
+				'--jtc-heading-weight:' . $kit['heading_weight'] . ';' .
+				'--jtc-btn-font:' . $kit['btn_font'] . ';' .
+				'--jtc-btn-weight:' . $kit['btn_weight'] . ';' .
+				'}';
+		}
+
 		return ':root{' .
 			'--jtc-bg:' . $col( 'color_bg' ) . ';' .
 			'--jtc-text:' . $col( 'color_text' ) . ';' .
 			'--jtc-heading:' . $col( 'color_heading' ) . ';' .
 			'--jtc-primary:' . $col( 'color_primary' ) . ';' .
 			'--jtc-primary-text:' . $col( 'color_primary_text' ) . ';' .
-			'--jtc-radius:' . max( 0, min( 32, (int) $s['radius'] ) ) . 'px;' .
-			'--jtc-btn-radius:' . max( 0, min( 32, (int) $s['btn_radius'] ) ) . 'px;' .
-			'}' .
-			// Scoped to our elements (not :root) so it resolves where Elementor's kit variables are defined.
-			( $kit ? '.jtc,.jtc-ph,.jtc-float{--jtc-font:var(--e-global-typography-text-font-family),Roboto,system-ui,sans-serif;}' : '' );
+			'--jtc-radius:' . $r . ';' .
+			'--jtc-btn-radius:' . $br . ';' .
+			'--jtc-btn-border:2px;' .
+			'}';
 	}
 
 	/** Config + runtime. Injected right after <head> by the Blocker, or via wp_head as a fallback. */
@@ -114,7 +150,7 @@ final class Frontend {
 		}
 		$html .= '</div>';
 		if ( ! empty( $def['privacy'] ) ) {
-			$html .= '<a class="jtc-ph__link" href="' . esc_url( $def['privacy'] ) . '" target="_blank" rel="noopener nofollow">' . esc_html( Settings::text( 'privacy_link' ) ) . '</a>';
+			$html .= '<a class="jtc-ph__link" href="' . esc_url( $def['privacy'], [ 'http', 'https' ] ) . '" target="_blank" rel="noopener nofollow">' . esc_html( Settings::text( 'privacy_link' ) ) . '</a>';
 		}
 		return $html . '</div></div>';
 	}
@@ -262,7 +298,7 @@ final class Frontend {
 									<?php echo esc_html( Settings::text( 'provider' ) ); ?>: <?php echo esc_html( trim( $def['provider'] . ( $def['country'] ? ' (' . $def['country'] . ')' : '' ) ) ); ?><br>
 									<?php echo esc_html( Settings::text( 'cookies' ) ); ?>: <?php echo $def['cookies'] ? '<code>' . esc_html( implode( ', ', $def['cookies'] ) ) . '</code>' : esc_html( Settings::text( 'none' ) ); ?>
 									<?php if ( $def['privacy'] ) : ?>
-										<br><a href="<?php echo esc_url( $def['privacy'] ); ?>" target="_blank" rel="noopener nofollow"><?php echo esc_html( Settings::text( 'privacy_link' ) ); ?></a>
+										<br><a href="<?php echo esc_url( $def['privacy'], [ 'http', 'https' ] ); ?>" target="_blank" rel="noopener nofollow"><?php echo esc_html( Settings::text( 'privacy_link' ) ); ?></a>
 									<?php endif; ?>
 								</p>
 							</div>
@@ -310,6 +346,7 @@ final class Frontend {
 	}
 
 	public static function sc_status(): string {
+		self::enqueue_styles();
 		$de = Settings::is_german();
 		return '<div class="jtc-status" data-jtc-status>' .
 			'<p>' . esc_html( $de ? 'Ihre Einwilligungs-ID:' : 'Your consent ID:' ) . ' <code data-jtc-status-id>–</code><br>' .
@@ -319,6 +356,7 @@ final class Frontend {
 	}
 
 	public static function sc_cookie_list(): string {
+		self::enqueue_styles();
 		$de   = Settings::is_german();
 		$html = '<div class="jtc-cookie-list">';
 		foreach ( self::visible_categories() as $cat => $services ) {
@@ -328,8 +366,8 @@ final class Frontend {
 				$html .= '<tr><td>' . esc_html( get_bloginfo( 'name' ) ) . '</td><td>' . esc_html( $de ? 'Betreiber dieser Website' : 'Site operator' ) . '</td><td>' . esc_html( $de ? 'Speicherung der Einwilligung' : 'Stores consent' ) . '</td><td><code>jtc_consent</code> (' . (int) Settings::get( 'cookie_days' ) . ' ' . esc_html( $de ? 'Tage' : 'days' ) . ')</td></tr>';
 			}
 			foreach ( $services as $def ) {
-				$prov  = esc_html( $def['provider'] . ( $def['country'] ? ' (' . $def['country'] . ')' : '' ) );
-				$prov .= $def['privacy'] ? '<br><a href="' . esc_url( $def['privacy'] ) . '" target="_blank" rel="noopener nofollow">' . esc_html( Settings::text( 'privacy_link' ) ) . '</a>' : '';
+				$prov  = esc_html( trim( $def['provider'] . ( $def['country'] ? ' (' . $def['country'] . ')' : '' ) ) );
+				$prov .= $def['privacy'] ? '<br><a href="' . esc_url( $def['privacy'], [ 'http', 'https' ] ) . '" target="_blank" rel="noopener nofollow">' . esc_html( Settings::text( 'privacy_link' ) ) . '</a>' : '';
 				$html .= '<tr><td>' . esc_html( $def['name'] ) . '</td><td>' . $prov . '</td><td>' . esc_html( $de || ! $def['purpose_en'] ? $def['purpose'] : $def['purpose_en'] ) . '</td><td>' . ( $def['cookies'] ? '<code>' . esc_html( implode( ', ', $def['cookies'] ) ) . '</code>' : esc_html( Settings::text( 'none' ) ) ) . '</td></tr>';
 			}
 			$html .= '</tbody></table>';

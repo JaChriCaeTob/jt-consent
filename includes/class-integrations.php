@@ -10,14 +10,15 @@ defined( 'ABSPATH' ) || exit;
 final class Integrations {
 
 	public static function init_compat(): void {
-		// Keep the runtime out of JS delay / combine / defer features of optimisation plugins.
-		$tokens = [ 'jtc-runtime', 'jtc-config', 'JTC_CONFIG', 'JTConsent', 'jt-consent/assets/js' ];
+		// Keep the runtime out of JS delay / combine / defer features of optimisation plugins (standalone & JT Suite).
+		$js_path = trim( (string) wp_parse_url( JTC_URL . 'assets/js', PHP_URL_PATH ), '/' );
+		$tokens  = [ 'jtc-runtime', 'jtc-config', 'JTC_CONFIG', 'JTConsent', $js_path, 'jt-consent/assets/js', 'jt-suite/modules/jt-consent/assets/js' ];
 		add_filter( 'rocket_delay_js_exclusions', static fn( $l ) => array_merge( (array) $l, $tokens ) );
-		add_filter( 'rocket_exclude_js', static fn( $l ) => array_merge( (array) $l, [ '/wp-content/plugins/jt-consent/(.*).js' ] ) );
+		add_filter( 'rocket_exclude_js', static fn( $l ) => array_merge( (array) $l, [ '/' . $js_path . '/(.*).js' ] ) );
 		add_filter( 'rocket_excluded_inline_js_content', static fn( $l ) => array_merge( (array) $l, $tokens ) );
 		add_filter( 'litespeed_optm_js_defer_exc', static fn( $l ) => array_merge( (array) $l, $tokens ) );
 		add_filter( 'litespeed_optimize_js_excludes', static fn( $l ) => array_merge( (array) $l, $tokens ) );
-		add_filter( 'autoptimize_filter_js_exclude', static fn( $s ) => trim( (string) $s . ', jtc-runtime, JTC_CONFIG, jt-consent/assets/js', ', ' ) );
+		add_filter( 'autoptimize_filter_js_exclude', static fn( $s ) => trim( (string) $s . ', jtc-runtime, JTC_CONFIG, ' . $js_path, ', ' ) );
 		add_filter( 'sgo_javascript_combine_excluded_inline_content', static fn( $l ) => array_merge( (array) $l, $tokens ) );
 
 		// Purge page caches whenever the banner/config changes so visitors never get a stale config.
@@ -195,8 +196,12 @@ final class Integrations {
 			'angie'         => [ 'notes' => [ $none ] ],
 			'wp-reset'      => [ 'notes' => [ $none ] ],
 			'wp-sweep'      => [ 'notes' => [ $none ] ],
-			'duplicate-page' => [ 'notes' => [ $none ] ],
-			'jt-consent'    => [ 'notes' => [] ],
+			'duplicate-page'   => [ 'notes' => [ $none ] ],
+			'jt-consent'       => [ 'notes' => [] ],
+			'jt-suite'         => [ 'notes' => [ $t( 'JT Suite aktiv – alle aktivierten Module laufen lokal ohne externe Aufrufe ✓', 'JT Suite active – all enabled modules run locally with no external calls ✓' ) ] ],
+			'jt-header-footer' => [ 'notes' => [ $t( 'Lokale Elementor Header-/Footer-Templates ohne externe Dienste ✓', 'Local Elementor header/footer templates with no external services ✓' ) ] ],
+			'jt-tracking'      => [ 'notes' => [ $t( 'Selbst gehostete Webanalyse – Stufe 1 cookielos, Stufe 2 automatisch mit JT Consent verknüpft ✓', 'Self-hosted analytics – Tier 1 cookieless, Tier 2 automatically linked to JT Consent ✓' ) ] ],
+			'jt-billing'       => [ 'notes' => [ $none ] ],
 		];
 
 		return apply_filters( 'jtc_integrations', $map );
