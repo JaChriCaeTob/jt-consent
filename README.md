@@ -1,6 +1,11 @@
 # JT Consent
 
-A lightweight cookie consent plugin for WordPress and Elementor. It has no upsells, makes no external calls and has no SaaS backend.
+A lightweight GDPR/TDDDG cookie consent plugin built for **Elementor & WordPress** (also included as a zero-overhead module inside **JT Suite**). It has no upsells, makes no external calls and has no SaaS backend.
+
+## Built-in DSGVO Compliance Lock & Site Logo Branding
+
+- **DSGVO-Schutzmodus (enabled by default):** Prominent lock toggle at the top of *Banner & Verhalten* protects compliance-critical settings both in the UI and server-side (blocks `Off` mode, locks strict blocking, consent proof logging, reload on withdrawal, Google Consent Mode v2, cookie lifetime ≤ 180 days, log retention 365–1095 days, and prevents reclassifying third-party trackers as "Essential"). Disabling it requires explicitly confirming a warning dialog (*„Ich weiß, was ich tue …“*).
+- **Automatic Site Logo Branding (enabled by default):** Pulls your site logo from Elementor Site Settings (`site_logo`) or WordPress Site Identity (`custom_logo`) and displays it cleanly in the cookie banner header. Automatically hidden if no logo is configured.
 
 ## How blocking works
 

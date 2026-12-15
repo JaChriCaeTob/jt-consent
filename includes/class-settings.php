@@ -9,7 +9,10 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Settings {
 
-	const OPTION = 'jtc_settings';
+	const OPTION              = 'jtc_settings';
+	const DSGVO_MAX_COOKIE    = 180;
+	const DSGVO_MIN_LOG_DAYS  = 365;
+	const DSGVO_MAX_LOG_DAYS  = 1095;
 
 	private static ?array $cache = null;
 
@@ -20,10 +23,13 @@ final class Settings {
 	public static function defaults(): array {
 		$de = self::is_german();
 		return [
+			// DSGVO protection lock: prevents changing settings that could break GDPR/TDDDG compliance.
+			'dsgvo_lock'         => 1,
 			// off = nothing happens, test = banner + blocking for logged-in admins only, live = everyone.
 			'mode'               => 'test',
 			'layout'             => 'box',          // bar | box | modal
 			'position'           => 'bottom-right', // box only: bottom-left | bottom-right
+			'show_logo'          => 1,              // Pull site logo from Elementor Site Settings / WP Site Identity.
 			'use_elementor_kit'  => 1,
 			'color_bg'           => '#ffffff',
 			'color_text'         => '#444444',
@@ -131,9 +137,33 @@ final class Settings {
 			$stored      = get_option( self::OPTION, [] );
 			$defaults    = self::defaults();
 			$merged      = array_replace_recursive( $defaults, is_array( $stored ) ? $stored : [] );
-			self::$cache = $merged;
+			self::$cache = self::enforce_compliance( $merged );
 		}
 		return self::$cache;
+	}
+
+	public static function is_dsgvo_locked(): bool {
+		return ! empty( self::all()['dsgvo_lock'] );
+	}
+
+	/** Enforces GDPR/TDDDG invariants whenever dsgvo_lock is active (defence-in-depth). */
+	public static function enforce_compliance( array $s ): array {
+		$s['dsgvo_lock'] = ! array_key_exists( 'dsgvo_lock', $s ) || ! empty( $s['dsgvo_lock'] ) ? 1 : 0;
+		if ( $s['dsgvo_lock'] ) {
+			if ( 'off' === ( $s['mode'] ?? '' ) ) {
+				$s['mode'] = 'test';
+			}
+			$s['strict']           = 1;
+			$s['reload_on_revoke'] = 1;
+			$s['gcm']              = 1;
+			$s['log']              = 1;
+			$s['cookie_days']      = max( 1, min( self::DSGVO_MAX_COOKIE, (int) ( $s['cookie_days'] ?? 180 ) ) );
+			$s['log_days']         = max( self::DSGVO_MIN_LOG_DAYS, min( self::DSGVO_MAX_LOG_DAYS, (int) ( $s['log_days'] ?? 1095 ) ) );
+		} else {
+			$s['cookie_days'] = max( 1, min( 395, (int) ( $s['cookie_days'] ?? 180 ) ) );
+			$s['log_days']    = max( 30, min( 3650, (int) ( $s['log_days'] ?? 1095 ) ) );
+		}
+		return $s;
 	}
 
 	public static function get( string $key, $fallback = null ) {

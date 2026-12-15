@@ -28,6 +28,53 @@ final class Elementor {
 		return (int) get_option( 'elementor_active_kit', 0 );
 	}
 
+	/**
+	 * Resolves the site logo from Elementor Site Settings (`site_logo`) or WordPress Site Identity (`custom_logo`).
+	 * Returns null when no logo is configured so the banner degrades cleanly without a broken image.
+	 *
+	 * @return array{id:int,url:string,alt:string,width:int,height:int}|null
+	 */
+	public static function site_logo(): ?array {
+		$logo_id = 0;
+		$kit_id  = self::kit_id();
+		if ( $kit_id > 0 ) {
+			$meta = get_post_meta( $kit_id, '_elementor_page_settings', true );
+			if ( is_array( $meta ) && ! empty( $meta['site_logo']['id'] ) ) {
+				$logo_id = (int) $meta['site_logo']['id'];
+			}
+		}
+		if ( ! $logo_id ) {
+			$logo_id = (int) get_theme_mod( 'custom_logo', 0 );
+		}
+		if ( $logo_id <= 0 ) {
+			return null;
+		}
+		$src = wp_get_attachment_image_src( $logo_id, 'medium' );
+		if ( is_array( $src ) && ! empty( $src[0] ) ) {
+			$url = (string) $src[0];
+			$w   = (int) ( $src[1] ?? 0 );
+			$h   = (int) ( $src[2] ?? 0 );
+		} else {
+			$url = (string) wp_get_attachment_url( $logo_id );
+			$w   = 0;
+			$h   = 0;
+		}
+		if ( '' === $url ) {
+			return null;
+		}
+		$alt = trim( (string) get_post_meta( $logo_id, '_wp_attachment_image_alt', true ) );
+		if ( '' === $alt ) {
+			$alt = (string) get_bloginfo( 'name' );
+		}
+		return [
+			'id'     => $logo_id,
+			'url'    => $url,
+			'alt'    => $alt,
+			'width'  => $w,
+			'height' => $h,
+		];
+	}
+
 	public static function enqueue_kit_css(): void {
 		if ( ! self::active() || is_admin() ) {
 			return;

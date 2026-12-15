@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       JT Consent
- * Description:       Lightweight GDPR/TDDDG cookie consent: scans plugins and content, blocks third-party scripts, iframes and pixels until consent, logs consent, and pulls all styling from the Elementor Standard Kit. No upsell, no external calls.
- * Version:           1.2.0
+ * Description:       Lightweight GDPR/TDDDG cookie consent built for Elementor & WordPress: scans plugins and content, blocks third-party scripts, iframes and pixels until consent, logs consent, includes Site Logo branding & DSGVO compliance lock, and pulls all styling from the Elementor Standard Kit.
+ * Version:           1.3.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Jacob Tobies
@@ -18,7 +18,7 @@ if ( defined( 'JTC_VERSION' ) ) {
 	return;
 }
 
-define( 'JTC_VERSION', '1.2.0' );
+define( 'JTC_VERSION', '1.3.0' );
 define( 'JTC_FILE', __FILE__ );
 define( 'JTC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'JTC_URL', plugin_dir_url( __FILE__ ) );
@@ -47,6 +47,7 @@ if ( ! defined( 'JTS_AIO' ) ) {
 }
 
 $jtc_boot = static function (): void {
+	JTC\Integrations::init_compat();
 	JTC\Consent_Log::init();
 	JTC\Scanner::init();
 	JTC\Frontend::init();

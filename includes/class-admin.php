@@ -62,24 +62,34 @@ final class Admin {
 		$new = [];
 
 		if ( 'banner' === $tab ) {
-			$new['mode']               = in_array( $in['mode'] ?? '', [ 'off', 'test', 'live' ], true ) ? $in['mode'] : 'test';
+			$was_locked = Settings::is_dsgvo_locked();
+			$want_lock  = ! empty( $in['dsgvo_lock'] ) ? 1 : 0;
+			$confirmed  = '1' === (string) ( $in['dsgvo_unlock_confirmed'] ?? '' );
+			// Server-side guard: never allow disabling DSGVO protection without explicit confirmation.
+			if ( $was_locked && ! $want_lock && ! $confirmed ) {
+				$want_lock = 1;
+			}
+
+			$new['dsgvo_lock']         = $want_lock;
+			$new['mode']               = in_array( $in['mode'] ?? '', [ 'off', 'test', 'live' ], true ) ? $in['mode'] : $s['mode'];
 			$new['layout']             = in_array( $in['layout'] ?? '', [ 'bar', 'box', 'modal' ], true ) ? $in['layout'] : 'box';
 			$new['position']           = in_array( $in['position'] ?? '', [ 'bottom-left', 'bottom-right' ], true ) ? $in['position'] : 'bottom-right';
+			$new['show_logo']          = empty( $in['show_logo'] ) ? 0 : 1;
 			$new['use_elementor_kit']  = empty( $in['use_elementor_kit'] ) ? 0 : 1;
 			$new['floating_button']    = empty( $in['floating_button'] ) ? 0 : 1;
-			$new['gcm']                = empty( $in['gcm'] ) ? 0 : 1;
-			$new['reload_on_revoke']   = empty( $in['reload_on_revoke'] ) ? 0 : 1;
-			$new['strict']             = empty( $in['strict'] ) ? 0 : 1;
+			$new['gcm']                = $want_lock ? 1 : ( empty( $in['gcm'] ) ? 0 : 1 );
+			$new['reload_on_revoke']   = $want_lock ? 1 : ( empty( $in['reload_on_revoke'] ) ? 0 : 1 );
+			$new['strict']             = $want_lock ? 1 : ( empty( $in['strict'] ) ? 0 : 1 );
 			$new['block_google_fonts'] = empty( $in['block_google_fonts'] ) ? 0 : 1;
 			$new['disable_emojis']     = empty( $in['disable_emojis'] ) ? 0 : 1;
-			$new['log']                = empty( $in['log'] ) ? 0 : 1;
-			$new['log_days']           = max( 30, min( 3650, (int) ( $in['log_days'] ?? 1095 ) ) );
-			$new['cookie_days']        = max( 1, min( 395, (int) ( $in['cookie_days'] ?? 180 ) ) );
-			$new['radius']             = max( 0, min( 32, (int) ( $in['radius'] ?? 12 ) ) );
+			$new['log']                = $want_lock ? 1 : ( empty( $in['log'] ) ? 0 : 1 );
+			$new['log_days']           = (int) ( $in['log_days'] ?? $s['log_days'] ?? 1095 );
+			$new['cookie_days']        = (int) ( $in['cookie_days'] ?? $s['cookie_days'] ?? 180 );
+			$new['radius']             = max( 0, min( 32, (int) ( $in['radius'] ?? $d['radius'] ) ) );
 			$new['privacy_page']       = absint( $in['privacy_page'] ?? 0 );
 			$new['imprint_page']       = absint( $in['imprint_page'] ?? 0 );
 			$new['allow_hosts']        = implode( "\n", array_filter( array_map( static fn( $h ) => preg_replace( '/[^a-z0-9.\-]/', '', strtolower( trim( $h ) ) ), preg_split( '/[\s,]+/', (string) ( $in['allow_hosts'] ?? '' ) ) ) ) );
-			$new['btn_radius']         = max( 0, min( 32, (int) ( $in['btn_radius'] ?? 3 ) ) );
+			$new['btn_radius']         = max( 0, min( 32, (int) ( $in['btn_radius'] ?? $d['btn_radius'] ) ) );
 			foreach ( [ 'color_bg', 'color_text', 'color_heading', 'color_primary', 'color_primary_text' ] as $c ) {
 				$new[ $c ] = Settings::sanitize_color( $in[ $c ] ?? '', $d[ $c ] );
 			}
@@ -88,6 +98,15 @@ final class Admin {
 				$texts[ $k ] = sanitize_textarea_field( (string) ( $in['texts'][ $k ] ?? $s['texts'][ $k ] ) );
 			}
 			$new['texts'] = $texts;
+			$new          = Settings::enforce_compliance( array_replace( $s, $new ) );
+			Settings::update( $new );
+			$msg = 'saved';
+			if ( ! $was_locked && $want_lock ) {
+				$msg = 'relocked';
+			} elseif ( $was_locked && ! $want_lock ) {
+				$msg = 'unlocked';
+			}
+			self::back( $tab, $msg );
 		} elseif ( 'scripts' === $tab ) {
 			$scripts = [];
 			foreach ( array_keys( $d['scripts'] ) as $cat ) {
@@ -99,18 +118,27 @@ final class Admin {
 			}
 			$new['scripts'] = $scripts;
 		} elseif ( 'services' === $tab ) {
-			$state = Services::state();
-			$rows  = (array) ( $in['svc'] ?? [] );
+			$state  = Services::state();
+			$locked = Settings::is_dsgvo_locked();
+			$rows   = (array) ( $in['svc'] ?? [] );
 			foreach ( $rows as $id => $row ) {
-				$id = sanitize_key( $id );
-				if ( ! Services::get( $id ) ) {
+				$id  = sanitize_key( $id );
+				$def = Services::get( $id );
+				if ( ! $def ) {
 					continue;
 				}
 				$enabled = ! empty( $row['enabled'] );
 				$cat     = in_array( $row['category'] ?? '', Settings::categories(), true ) ? $row['category'] : '';
+				// Under DSGVO protection lock, never allow downgrading a non-necessary service to "necessary".
+				if ( $locked && 'necessary' === $cat && 'necessary' !== $def['category'] ) {
+					$cat = Services::category( $id );
+					if ( 'necessary' === $cat ) {
+						$cat = $def['category'];
+					}
+				}
 				$state[ $id ]['enabled']   = $enabled ? 1 : 0;
 				$state[ $id ]['dismissed'] = $enabled ? 0 : 1;
-				$state[ $id ]['category']  = $cat === Services::get( $id )['category'] ? '' : $cat;
+				$state[ $id ]['category']  = $cat === $def['category'] ? '' : $cat;
 				$state[ $id ]['sources']   = $state[ $id ]['sources'] ?? [ 'manual' => '' ];
 			}
 			Services::save_state( $state );
@@ -240,15 +268,17 @@ final class Admin {
 		$screen = get_current_screen();
 		if ( $screen && 'toplevel_page_' . self::SLUG === $screen->id && isset( $_GET['jtc_msg'] ) ) { // phpcs:ignore
 			$msgs = [
-				'saved'     => $de ? 'Gespeichert. Seiten-Cache wurde geleert.' : 'Saved. Page cache purged.',
-				'scanned'   => $de ? 'Scan abgeschlossen.' : 'Scan finished.',
-				'fixed'     => $de ? 'Einstellung angepasst.' : 'Setting applied.',
-				'reconsent' => $de ? 'Version erhöht – alle Besucher sehen den Banner erneut.' : 'Version bumped – all visitors will see the banner again.',
-				'error'     => $de ? 'Aktion fehlgeschlagen.' : 'Action failed.',
+				'saved'     => [ 'success', $de ? 'Gespeichert. Seiten-Cache wurde geleert.' : 'Saved. Page cache purged.' ],
+				'relocked'  => [ 'success', $de ? 'DSGVO-Schutzmodus aktiv – alle datenschutzrelevanten Einstellungen wurden auf konforme Werte gesetzt und gesperrt.' : 'GDPR protection lock enabled – compliance-critical settings were restored and locked.' ],
+				'unlocked'  => [ 'warning', $de ? 'DSGVO-Schutzmodus wurde auf eigene Verantwortung deaktiviert. Bitte achte selbst auf DSGVO- und TDDDG-Konformität.' : 'GDPR protection lock disabled at your own responsibility. Ensure GDPR/TDDDG compliance manually.' ],
+				'scanned'   => [ 'success', $de ? 'Scan abgeschlossen.' : 'Scan finished.' ],
+				'fixed'     => [ 'success', $de ? 'Einstellung angepasst.' : 'Setting applied.' ],
+				'reconsent' => [ 'success', $de ? 'Version erhöht – alle Besucher sehen den Banner erneut.' : 'Version bumped – all visitors will see the banner again.' ],
+				'error'     => [ 'error', $de ? 'Aktion fehlgeschlagen.' : 'Action failed.' ],
 			];
 			$m = sanitize_key( $_GET['jtc_msg'] ); // phpcs:ignore
 			if ( isset( $msgs[ $m ] ) ) {
-				printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', 'error' === $m ? 'error' : 'success', esc_html( $msgs[ $m ] ) );
+				printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $msgs[ $m ][0] ), esc_html( $msgs[ $m ][1] ) );
 			}
 		}
 	}
@@ -418,6 +448,13 @@ final class Admin {
 		$state   = Services::state();
 		$catalog = Services::catalog();
 		$cats    = Settings::categories();
+		$locked  = Settings::is_dsgvo_locked();
+
+		if ( $locked ) {
+			echo '<div class="jtc-lock-note"><strong>✓ ' . esc_html( $de ? 'DSGVO-Schutzmodus aktiv:' : 'GDPR protection lock active:' ) . '</strong> ' .
+				esc_html( $de ? 'Drittanbieter-Dienste können nicht als „Notwendig“ eingestuft werden (Schutz vor versehentlicher Umgehung der Blockierung).' : 'Third-party services cannot be reclassified as "Essential" (prevents accidental blocking bypass).' ) .
+				' <a href="' . esc_url( self::url( 'banner' ) ) . '">' . esc_html( $de ? 'Schutzmodus verwalten' : 'Manage lock' ) . '</a></div>';
+		}
 
 		echo '<p>' . esc_html( $de
 			? 'Alle bekannten Dienste werden immer blockiert – auch ohne Scan. Aktivierte Dienste erscheinen zusätzlich im Banner, in der Cookie-Liste und in den Datenschutz-Texten. Gefundene Dienste werden automatisch aktiviert.'
@@ -442,7 +479,8 @@ final class Admin {
 			echo '<td><strong>' . esc_html( $def['name'] ) . '</strong>' . ( ! empty( $def['custom'] ) ? ' <span class="jtc-pill">custom</span>' : '' ) . ( ! empty( $st['stale'] ) ? ' <span class="jtc-pill jtc-pill--warn">' . esc_html( $de ? 'beim letzten Scan nicht mehr gefunden' : 'not found in last scan' ) . '</span>' : '' ) . '<br><span class="description">' . esc_html( $def['provider'] ) . ' · ' . esc_html( implode( ', ', array_slice( $def['src'], 0, 3 ) ) ) . '</span></td>';
 			echo '<td><select name="jtc[svc][' . esc_attr( $id ) . '][category]">';
 			foreach ( $cats as $c ) {
-				echo '<option value="' . esc_attr( $c ) . '" ' . selected( $cat, $c, false ) . '>' . esc_html( Settings::text( 'cat_' . $c ) ) . '</option>';
+				$dis_opt = $locked && 'necessary' === $c && 'necessary' !== $def['category'];
+				echo '<option value="' . esc_attr( $c ) . '" ' . selected( $cat, $c, false ) . ( $dis_opt ? ' disabled' : '' ) . '>' . esc_html( Settings::text( 'cat_' . $c ) . ( $dis_opt ? ' 🔒' : '' ) ) . '</option>';
 			}
 			echo '</select></td><td class="description">' . esc_html( implode( ' | ', $src ) ?: '–' ) . '</td></tr>';
 		}
@@ -459,7 +497,8 @@ final class Admin {
 			foreach ( $custom as $id => $c ) {
 				echo '<li>';
 				self::post_form_open( 'service' );
-				echo '<strong>' . esc_html( $c['name'] ) . '</strong> – ' . esc_html( implode( ', ', (array) $c['src'] ) ) . ' <button class="button-link" name="delete" value="' . esc_attr( $id ) . '">' . esc_html( $de ? 'Löschen' : 'Delete' ) . '</button></form></li>';
+				$del_msg = $de ? 'Eigenen Dienst wirklich löschen?' : 'Really delete this custom service?';
+				echo '<strong>' . esc_html( $c['name'] ) . '</strong> – ' . esc_html( implode( ', ', (array) $c['src'] ) ) . ' <button class="button-link" name="delete" value="' . esc_attr( $id ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( $del_msg ) ) . ')">' . esc_html( $de ? 'Löschen' : 'Delete' ) . '</button></form></li>';
 			}
 			echo '</ul>';
 		}
@@ -496,17 +535,48 @@ final class Admin {
 	/* ---------------------------------------------------------------- banner */
 
 	private static function tab_banner(): void {
-		$s  = Settings::all();
-		$de = Settings::is_german();
+		$s      = Settings::all();
+		$de     = Settings::is_german();
+		$locked = ! empty( $s['dsgvo_lock'] );
+		$logo   = Elementor::site_logo();
 		self::post_form_open( 'save', 'banner' );
+		echo '<input type="hidden" name="jtc[dsgvo_unlock_confirmed]" id="jtc-unlock-confirmed" value="' . ( $locked ? '0' : '1' ) . '">';
 
-		$radio = static function ( $name, $options, $cur ) {
+		// Prominent DSGVO Compliance Lock bar at the top.
+		echo '<section class="jtc-lock-bar ' . ( $locked ? 'is-locked' : 'is-unlocked' ) . '" id="jtc-lock-bar">';
+		echo '<div class="jtc-lock-bar__body">';
+		echo '<div class="jtc-lock-bar__head"><span class="jtc-lock-badge" id="jtc-lock-badge">' . esc_html( $locked
+			? ( $de ? '✓ DSGVO-Schutzmodus aktiv' : '✓ GDPR protection lock active' )
+			: ( $de ? '⚠ Schutzmodus deaktiviert' : '⚠ Protection lock disabled' ) ) . '</span><h2>' . esc_html( $de ? 'DSGVO- & TDDDG-Schutzmodus' : 'GDPR & TDDDG protection lock' ) . '</h2></div>';
+		echo '<p id="jtc-lock-desc">' . esc_html( $locked
+			? ( $de
+				? 'Gesperrt: Einstellungen, die die DSGVO-/TDDDG-Konformität gefährden können (Modus „Aus“, strikte Blockierung, Nachweis-Protokoll, Reload nach Widerruf, GCM v2, Laufzeiten über 180 Tage / 3 Jahre), sind geschützt.'
+				: 'Locked: compliance-critical settings (Off mode, strict blocking, consent logging, reload on revoke, GCM v2, excessive retention) are protected against accidental changes.' )
+			: ( $de
+				? 'Achtung: Der Schutzmodus ist deaktiviert. Du kannst jetzt Einstellungen ändern, die rechtlich riskant sein können. Aktiviere den Schutzmodus wieder, um konforme Werte automatisch wiederherzustellen.'
+				: 'Warning: Protection lock is disabled. You can now change compliance-critical settings at your own risk. Re-enable to restore compliant defaults.' ) ) . '</p>';
+		echo '</div>';
+		echo '<label class="jtc-lock-switch" title="' . esc_attr( $de ? 'DSGVO-Schutzmodus umschalten' : 'Toggle GDPR protection lock' ) . '">';
+		echo '<input type="checkbox" id="jtc-dsgvo-lock" name="jtc[dsgvo_lock]" value="1" ' . checked( $locked, true, false ) . '>';
+		echo '<span class="jtc-lock-switch__track" aria-hidden="true"></span>';
+		echo '<span class="screen-reader-text">' . esc_html( $de ? 'DSGVO-Schutzmodus' : 'GDPR protection lock' ) . '</span>';
+		echo '</label>';
+		echo '</section>';
+
+		$radio = static function ( $name, $options, $cur, array $disabled_vals = [] ) {
 			foreach ( $options as $v => $l ) {
-				echo '<label class="jtc-radio"><input type="radio" name="jtc[' . esc_attr( $name ) . ']" value="' . esc_attr( $v ) . '" ' . checked( $cur, $v, false ) . '> ' . esc_html( $l ) . '</label> ';
+				$dis = in_array( $v, $disabled_vals, true );
+				$attr = 'off' === $v && 'mode' === $name ? ' data-jtc-guard-off="1"' : '';
+				echo '<label class="jtc-radio' . ( $dis ? ' jtc-is-locked' : '' ) . '"' . $attr . '><input type="radio" name="jtc[' . esc_attr( $name ) . ']" value="' . esc_attr( $v ) . '" ' . checked( $cur, $v, false ) . ( $dis ? ' disabled' : '' ) . '> ' . esc_html( $l ) . ( $dis ? ' <span class="jtc-lock-pill">🔒</span>' : '' ) . '</label> ';
 			}
 		};
-		$check = static function ( $name, $label, $cur, $desc = '' ) {
-			echo '<label><input type="checkbox" name="jtc[' . esc_attr( $name ) . ']" value="1" ' . checked( (bool) $cur, true, false ) . '> ' . esc_html( $label ) . '</label>';
+		$check = static function ( $name, $label, $cur, $desc = '', bool $guarded = false ) use ( $locked, $de ) {
+			$is_dis = $guarded && $locked;
+			echo '<label class="' . ( $is_dis ? 'jtc-is-locked' : '' ) . '"' . ( $guarded ? ' data-jtc-guard-check="1"' : '' ) . '><input type="checkbox" name="jtc[' . esc_attr( $name ) . ']" value="1" ' . checked( (bool) $cur, true, false ) . ( $is_dis ? ' disabled' : '' ) . '> ' . esc_html( $label );
+			if ( $guarded ) {
+				echo ' <span class="jtc-lock-pill" ' . ( $locked ? '' : 'hidden' ) . '>' . esc_html( $de ? '🔒 Geschützt' : '🔒 Protected' ) . '</span>';
+			}
+			echo '</label>';
 			if ( $desc ) {
 				echo '<p class="description">' . esc_html( $desc ) . '</p>';
 			}
@@ -523,7 +593,7 @@ final class Admin {
 
 		echo '<table class="form-table" role="presentation">';
 		echo '<tr><th>' . esc_html( $de ? 'Modus' : 'Mode' ) . '</th><td>';
-		$radio( 'mode', [ 'off' => $de ? 'Aus' : 'Off', 'test' => $de ? 'Test (nur Admins)' : 'Test (admins only)', 'live' => 'Live' ], $s['mode'] );
+		$radio( 'mode', [ 'off' => $de ? 'Aus' : 'Off', 'test' => $de ? 'Test (nur Admins)' : 'Test (admins only)', 'live' => 'Live' ], $s['mode'], $locked ? [ 'off' ] : [] );
 		echo '<p class="description">' . esc_html( $de ? 'Im Testmodus siehst nur du (eingeloggt) Banner und Blockierung. Erst „Live“ schalten, wenn ein anderes Consent-Plugin deaktiviert ist.' : 'In test mode only you (logged in) see the banner and blocking. Switch live after deactivating any other consent plugin.' ) . '</p></td></tr>';
 
 		echo '<tr><th>Layout</th><td>';
@@ -532,7 +602,13 @@ final class Admin {
 		$radio( 'position', [ 'bottom-left' => $de ? 'Links' : 'Left', 'bottom-right' => $de ? 'Rechts' : 'Right' ], $s['position'] );
 		echo '</td></tr>';
 
-		echo '<tr><th>' . esc_html( $de ? 'Design' : 'Design' ) . '</th><td>';
+		echo '<tr><th>' . esc_html( $de ? 'Branding & Design' : 'Branding & design' ) . '</th><td>';
+		$check( 'show_logo', $de ? 'Website-Logo im Cookie-Banner anzeigen (aus den Elementor Website-Einstellungen / Website-Identität)' : 'Show site logo in the cookie banner (pulled from Elementor Site Settings / Site Identity)', $s['show_logo'], $de ? 'Standardmäßig aktiv. Wenn kein Logo in den Website-Einstellungen hinterlegt ist, wird dieser Bereich automatisch ausgeblendet.' : 'Enabled by default. Automatically omitted when no site logo is configured in Site Settings.' );
+		if ( $logo ) {
+			echo '<div class="jtc-logo-preview"><img src="' . esc_url( $logo['url'] ) . '" alt="' . esc_attr( $logo['alt'] ) . '"><span>' . esc_html( $de ? '✓ Aktuelles Website-Logo erkannt' : '✓ Active site logo detected' ) . '</span></div>';
+		} else {
+			echo '<p class="description" style="margin:-8px 0 12px">' . esc_html( $de ? 'Aktuell kein Website-Logo hinterlegt.' : 'No site logo set yet.' ) . ' <a href="' . esc_url( admin_url( 'customize.php' ) ) . '">' . esc_html( $de ? 'Website-Identität öffnen' : 'Open Site Identity' ) . '</a></p>';
+		}
 		$check( 'use_elementor_kit', $de ? 'Alle Farben, Schriften & Button-Stile automatisch aus dem Elementor Standard-Kit übernehmen (empfohlen)' : 'Pull all colours, fonts & button styles automatically from the Elementor Standard Kit (recommended)', $s['use_elementor_kit'], $de ? 'Übernimmt globale Farben, Schriften, Button-Stile und Radien direkt aus den Elementor Website-Einstellungen inkl. automatischer Kontrastprüfung. Die Farbfelder unten dienen nur als Fallback, wenn diese Option deaktiviert ist.' : 'Inherits global colours, fonts, button styles and radii directly from Elementor Site Settings with automatic WCAG contrast protection. The fields below only apply when unchecked.' );
 		foreach ( [ 'color_bg' => $de ? 'Hintergrund' : 'Background', 'color_text' => 'Text', 'color_heading' => $de ? 'Überschrift & Links' : 'Heading & links', 'color_primary' => $de ? 'Buttons & Akzent' : 'Buttons & accent', 'color_primary_text' => $de ? 'Button-Text' : 'Button text' ] as $k => $l ) {
 			echo '<span class="jtc-colorfield"><span>' . esc_html( $l ) . '</span><input type="text" class="jtc-color" name="jtc[' . esc_attr( $k ) . ']" value="' . esc_attr( $s[ $k ] ) . '"></span>';
@@ -549,18 +625,21 @@ final class Admin {
 		echo '</p><p class="description">' . esc_html( $de ? 'Auf diesen Seiten verdeckt der Banner nie den Inhalt.' : 'The banner never covers these pages.' ) . '</p></td></tr>';
 
 		echo '<tr><th>' . esc_html( $de ? 'Blockierung' : 'Blocking' ) . '</th><td>';
-		$check( 'strict', $de ? 'Strikter Modus: alle unbekannten externen Skripte & iFrames blockieren' : 'Strict mode: block all unknown external scripts & iframes', $s['strict'], $de ? 'Empfohlen. Ausnahmen unten eintragen.' : 'Recommended. Add exceptions below.' );
+		$check( 'strict', $de ? 'Strikter Modus: alle unbekannten externen Skripte & iFrames blockieren' : 'Strict mode: block all unknown external scripts & iframes', $s['strict'], $de ? 'Empfohlen. Ausnahmen unten eintragen.' : 'Recommended. Add exceptions below.', true );
 		echo '<p><label>' . esc_html( $de ? 'Erlaubte Hosts (notwendig, nie blockiert)' : 'Allowed hosts (essential, never blocked)' ) . '<br><textarea name="jtc[allow_hosts]" rows="3" class="large-text code" placeholder="cdn.example.com">' . esc_textarea( $s['allow_hosts'] ) . '</textarea></label></p>';
-		$check( 'block_google_fonts', $de ? 'Extern geladene Google Fonts bis zur Einwilligung blockieren' : 'Block externally loaded Google Fonts until consent', $s['block_google_fonts'], $de ? 'Besser: Fonts lokal hosten. Dann ist diese Option unnötig.' : 'Better: host fonts locally, then this is unnecessary.' );
+		$font_desc = 'remote' === Elementor::google_fonts_status()
+			? ( $de ? '⚠ Elementor lädt aktuell externe Google Fonts! Am besten unter Übersicht & Scan per Klick auf lokal umstellen.' : '⚠ Elementor currently loads external Google Fonts! Switch them to local under Dashboard & scan.' )
+			: ( $de ? 'Besser: Fonts lokal hosten. Dann ist diese Option unnötig.' : 'Better: host fonts locally, then this is unnecessary.' );
+		$check( 'block_google_fonts', $de ? 'Extern geladene Google Fonts bis zur Einwilligung blockieren' : 'Block externally loaded Google Fonts until consent', $s['block_google_fonts'], $font_desc );
 		$check( 'disable_emojis', $de ? 'WordPress-Emoji-Skript entfernen' : 'Remove WordPress emoji script', $s['disable_emojis'] );
-		$check( 'gcm', 'Google Consent Mode v2', $s['gcm'], $de ? 'Setzt Standardwerte „denied“ und aktualisiert sie nach der Auswahl. Google-Tags bleiben trotzdem bis zur Einwilligung blockiert.' : 'Sets "denied" defaults and updates them after the choice. Google tags still stay blocked until consent.' );
-		$check( 'reload_on_revoke', $de ? 'Seite nach Widerruf neu laden (stoppt bereits geladene Skripte)' : 'Reload page after withdrawal (stops scripts already running)', $s['reload_on_revoke'] );
+		$check( 'gcm', 'Google Consent Mode v2', $s['gcm'], $de ? 'Setzt Standardwerte „denied“ und aktualisiert sie nach der Auswahl. Google-Tags bleiben trotzdem bis zur Einwilligung blockiert.' : 'Sets "denied" defaults and updates them after the choice. Google tags still stay blocked until consent.', true );
+		$check( 'reload_on_revoke', $de ? 'Seite nach Widerruf neu laden (stoppt bereits geladene Skripte)' : 'Reload page after withdrawal (stops scripts already running)', $s['reload_on_revoke'], '', true );
 		echo '</td></tr>';
 
 		echo '<tr><th>' . esc_html( $de ? 'Speicherdauer' : 'Retention' ) . '</th><td>';
-		echo '<p><label>' . esc_html( $de ? 'Einwilligung gültig für' : 'Consent valid for' ) . ' <input type="number" min="1" max="395" name="jtc[cookie_days]" value="' . (int) $s['cookie_days'] . '" class="small-text"> ' . esc_html( $de ? 'Tage' : 'days' ) . '</label></p>';
-		$check( 'log', $de ? 'Einwilligungen protokollieren (Nachweis, ohne IP)' : 'Log consents (proof, no IP)', $s['log'] );
-		echo '<p><label>' . esc_html( $de ? 'Protokolle löschen nach' : 'Delete logs after' ) . ' <input type="number" min="30" max="3650" name="jtc[log_days]" value="' . (int) $s['log_days'] . '" class="small-text"> ' . esc_html( $de ? 'Tagen' : 'days' ) . '</label></p>';
+		echo '<p><label>' . esc_html( $de ? 'Einwilligung gültig für' : 'Consent valid for' ) . ' <input type="number" id="jtc-cookie-days" min="1" max="' . ( $locked ? (int) Settings::DSGVO_MAX_COOKIE : 395 ) . '" name="jtc[cookie_days]" value="' . (int) $s['cookie_days'] . '" class="small-text"> ' . esc_html( $de ? 'Tage' : 'days' ) . '</label> <span class="jtc-lock-pill" id="jtc-cookie-pill" ' . ( $locked ? '' : 'hidden' ) . '>' . esc_html( sprintf( $de ? '🔒 Max. %d Tage' : '🔒 Max %d days', Settings::DSGVO_MAX_COOKIE ) ) . '</span></p>';
+		$check( 'log', $de ? 'Einwilligungen protokollieren (Nachweis nach Art. 7 Abs. 1 DSGVO, ohne IP)' : 'Log consents (proof under Art. 7 (1) GDPR, no IP)', $s['log'], '', true );
+		echo '<p><label>' . esc_html( $de ? 'Protokolle löschen nach' : 'Delete logs after' ) . ' <input type="number" id="jtc-log-days" min="' . ( $locked ? (int) Settings::DSGVO_MIN_LOG_DAYS : 30 ) . '" max="' . ( $locked ? (int) Settings::DSGVO_MAX_LOG_DAYS : 3650 ) . '" name="jtc[log_days]" value="' . (int) $s['log_days'] . '" class="small-text"> ' . esc_html( $de ? 'Tagen' : 'days' ) . '</label> <span class="jtc-lock-pill" id="jtc-log-pill" ' . ( $locked ? '' : 'hidden' ) . '>' . esc_html( sprintf( $de ? '🔒 %d–%d Tage' : '🔒 %d–%d days', Settings::DSGVO_MIN_LOG_DAYS, Settings::DSGVO_MAX_LOG_DAYS ) ) . '</span></p>';
 		echo '</td></tr>';
 
 		echo '<tr><th>' . esc_html( $de ? 'Texte' : 'Texts' ) . '</th><td><div class="jtc-texts">';
@@ -578,6 +657,56 @@ final class Admin {
 		echo '</table>';
 		submit_button();
 		echo '</form>';
+
+		// Confirmation dialog before disabling DSGVO protection lock.
+		echo '<dialog id="jtc-unlock-modal" class="jtc-modal" aria-labelledby="jtc-unlock-title">';
+		echo '<div class="jtc-modal__box">';
+		echo '<h2 id="jtc-unlock-title">' . esc_html( $de ? '⚠ DSGVO-Schutzmodus wirklich deaktivieren?' : '⚠ Disable GDPR protection lock?' ) . '</h2>';
+		echo '<p>' . esc_html( $de ? 'Wenn du den Schutzmodus ausschaltest, lassen sich Einstellungen ändern, die gegen die DSGVO oder das TDDDG verstoßen können:' : 'Disabling the protection lock allows changing settings that can break GDPR / TDDDG compliance:' ) . '</p>';
+		echo '<ul class="jtc-modal__list">';
+		echo '<li>' . esc_html( $de ? 'Komplettes Abschalten der Blockierung (Modus „Aus“) oder des strikten Modus' : 'Turning off blocking ("Off" mode) or strict mode' ) . '</li>';
+		echo '<li>' . esc_html( $de ? 'Abschalten des Einwilligungs-Nachweises (Art. 7 Abs. 1 DSGVO) oder des Reloads nach Widerruf (Art. 7 Abs. 3 DSGVO)' : 'Disabling consent proof logging (Art. 7(1) GDPR) or reload on withdrawal (Art. 7(3) GDPR)' ) . '</li>';
+		echo '<li>' . esc_html( $de ? 'Zu lange Cookie- oder Protokoll-Laufzeiten (> 180 Tage bzw. > 3 Jahre) oder Einstufung von Trackern als „Notwendig“' : 'Excessive cookie/log lifetimes (> 180 days / > 3 years) or classifying trackers as "Essential"' ) . '</li>';
+		echo '</ul>';
+		echo '<p class="jtc-modal__warn">' . esc_html( $de ? 'Unsachgemäße Änderungen können Abmahnungen oder Bußgelder nach sich ziehen.' : 'Improper changes may cause legal warnings or fines.' ) . '</p>';
+		echo '<label class="jtc-modal__ack"><input type="checkbox" id="jtc-unlock-ack"> <span>' . esc_html( $de ? 'Ich weiß, was ich tue, und übernehme die Verantwortung für Änderungen an DSGVO-relevanten Einstellungen.' : 'I know what I am doing and take responsibility for changes to GDPR-sensitive settings.' ) . '</span></label>';
+		echo '<div class="jtc-modal__actions">';
+		echo '<button type="button" class="button" id="jtc-unlock-cancel">' . esc_html( $de ? 'Abbrechen (Schutz aktiv lassen)' : 'Cancel (keep protected)' ) . '</button>';
+		echo '<button type="button" class="button button-primary jtc-btn-danger" id="jtc-unlock-confirm" disabled>' . esc_html( $de ? 'Schutzmodus deaktivieren & fortfahren' : 'Disable lock & proceed' ) . '</button>';
+		echo '</div></div></dialog>';
+
+		$js_cfg = wp_json_encode( [
+			'maxCookie' => Settings::DSGVO_MAX_COOKIE,
+			'minLog'    => Settings::DSGVO_MIN_LOG_DAYS,
+			'maxLog'    => Settings::DSGVO_MAX_LOG_DAYS,
+			'badgeOn'   => $de ? '✓ DSGVO-Schutzmodus aktiv' : '✓ GDPR protection lock active',
+			'badgeOff'  => $de ? '⚠ Schutzmodus deaktiviert' : '⚠ Protection lock disabled',
+			'descOn'    => $de ? 'Gesperrt: Einstellungen, die die DSGVO-/TDDDG-Konformität gefährden können, sind vor versehentlicher Änderung geschützt.' : 'Locked: compliance-critical settings are protected against accidental changes.',
+			'descOff'   => $de ? 'Achtung: Der Schutzmodus ist deaktiviert. Klicke unten auf „Änderungen speichern“, um die Entsperrung zu übernehmen.' : 'Warning: Protection lock is disabled. Click Save Changes below to persist.',
+		] );
+		echo '<script>(function(K){' .
+			'var cb=document.getElementById("jtc-dsgvo-lock"),bar=document.getElementById("jtc-lock-bar"),badge=document.getElementById("jtc-lock-badge"),desc=document.getElementById("jtc-lock-desc"),' .
+			'conf=document.getElementById("jtc-unlock-confirmed"),dlg=document.getElementById("jtc-unlock-modal"),ack=document.getElementById("jtc-unlock-ack"),' .
+			'btnOk=document.getElementById("jtc-unlock-confirm"),btnNo=document.getElementById("jtc-unlock-cancel"),' .
+			'ck=document.getElementById("jtc-cookie-days"),ckP=document.getElementById("jtc-cookie-pill"),lg=document.getElementById("jtc-log-days"),lgP=document.getElementById("jtc-log-pill");' .
+			'if(!cb||!dlg)return;' .
+			'function apply(locked){' .
+			'bar.classList.toggle("is-locked",locked);bar.classList.toggle("is-unlocked",!locked);' .
+			'badge.textContent=locked?K.badgeOn:K.badgeOff;desc.textContent=locked?K.descOn:K.descOff;' .
+			'if(conf)conf.value=locked?"0":"1";' .
+			'document.querySelectorAll("[data-jtc-guard-check]").forEach(function(l){var i=l.querySelector("input");if(i){if(locked)i.checked=true;i.disabled=locked;}l.classList.toggle("jtc-is-locked",locked);var p=l.querySelector(".jtc-lock-pill");if(p)p.hidden=!locked;});' .
+			'var offWrap=document.querySelector("[data-jtc-guard-off]");if(offWrap){var oi=offWrap.querySelector("input");if(oi){if(locked&&oi.checked){var tr=document.querySelector("input[name=\'jtc[mode]\'][value=\'test\']");if(tr)tr.checked=true;}oi.disabled=locked;}offWrap.classList.toggle("jtc-is-locked",locked);}' .
+			'if(ck){ck.max=locked?String(K.maxCookie):"395";if(locked&&parseInt(ck.value,10)>K.maxCookie)ck.value=String(K.maxCookie);if(ckP)ckP.hidden=!locked;}' .
+			'if(lg){lg.min=locked?String(K.minLog):"30";lg.max=locked?String(K.maxLog):"3650";if(locked){var lv=parseInt(lg.value,10)||K.maxLog;if(lv<K.minLog)lg.value=String(K.minLog);else if(lv>K.maxLog)lg.value=String(K.maxLog);}if(lgP)lgP.hidden=!locked;}' .
+			'}' .
+			'cb.addEventListener("change",function(){' .
+			'if(!cb.checked){cb.checked=true;ack.checked=false;btnOk.disabled=true;if(dlg.showModal)dlg.showModal();else dlg.setAttribute("open","");}' .
+			'else{apply(true);}' .
+			'});' .
+			'ack.addEventListener("change",function(){btnOk.disabled=!ack.checked;});' .
+			'btnNo.addEventListener("click",function(){if(dlg.close)dlg.close();else dlg.removeAttribute("open");});' .
+			'btnOk.addEventListener("click",function(){if(!ack.checked)return;cb.checked=false;apply(false);if(dlg.close)dlg.close();else dlg.removeAttribute("open");});' .
+			'})(' . $js_cfg . ');</script>';
 	}
 
 	/* ---------------------------------------------------------------- scripts */

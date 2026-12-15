@@ -156,24 +156,33 @@
 	}
 
 	function check(node) {
-		if (!node || node.nodeType !== 1) {
-			if (node && node.nodeType === 11 && node.querySelectorAll) {
-				var list = node.querySelectorAll('script[src],iframe[src]');
-				for (var i = 0; i < list.length; i++) check(list[i]);
-			}
-			return;
-		}
-		var t = node.tagName;
+		if (!node || (node.nodeType !== 1 && node.nodeType !== 11)) return;
+		var t = node.nodeType === 1 ? node.tagName : '';
 		if ((t === 'SCRIPT' || t === 'IFRAME') && !node.hasAttribute('data-jtc-skip')) {
 			var src = node.getAttribute('src');
 			if (!src) return;
 			var r = classify(src);
 			if (r && !allowed(r.id, r.c)) neutralize(node, r, src);
+			return;
+		}
+		if (node.querySelectorAll) {
+			var list = node.querySelectorAll('script[src],iframe[src]');
+			for (var i = 0; i < list.length; i++) check(list[i]);
 		}
 	}
 
 	function after(node) {
-		if (node && node.__jtcDyn && node.tagName === 'IFRAME' && !node.__jtcPh) addPlaceholder(node);
+		if (!node) return;
+		if (node.__jtcDyn && node.tagName === 'IFRAME' && !node.__jtcPh) {
+			addPlaceholder(node);
+			return;
+		}
+		if ((node.nodeType === 1 || node.nodeType === 11) && node.querySelectorAll) {
+			var frames = node.querySelectorAll('iframe[data-jtc-service]');
+			for (var i = 0; i < frames.length; i++) {
+				if (frames[i].__jtcDyn && !frames[i].__jtcPh) addPlaceholder(frames[i]);
+			}
+		}
 	}
 
 	NP.appendChild = function (n) { check(n); var r = origAppend.call(this, n); after(n); return r; };
@@ -403,12 +412,17 @@
 		var host = location.hostname, parts = host.split('.');
 		var domains = ['', host, '.' + host];
 		if (parts.length > 2) domains.push('.' + parts.slice(-2).join('.'));
+		var sec = location.protocol === 'https:' ? '; Secure' : '';
 		names.forEach(function (pat) {
+			pat = String(pat || '').trim();
+			if (!pat) return;
 			var re = new RegExp('^' + pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
 			all.forEach(function (n) {
 				if (!re.test(n) || n === C.cookie) return;
 				domains.forEach(function (dm) {
-					d.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + (dm ? '; domain=' + dm : '');
+					var base = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + (dm ? '; domain=' + dm : '');
+					d.cookie = base;
+					d.cookie = base + '; SameSite=Lax' + sec;
 				});
 			});
 		});

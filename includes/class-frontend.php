@@ -244,13 +244,22 @@ final class Frontend {
 
 		$priv_link = $privacy ? '<a href="' . esc_url( $privacy ) . '">' . esc_html( Settings::text( 'privacy' ) ) . '</a>' : esc_html( Settings::text( 'privacy' ) );
 		$message   = str_replace( '{privacy}', $priv_link, esc_html( Settings::text( 'message' ) ) );
+		$logo      = ! empty( $s['show_logo'] ) ? Elementor::site_logo() : null;
+		$brand_html = '';
+		if ( $logo ) {
+			$dims = ( $logo['width'] > 0 && $logo['height'] > 0 )
+				? ' width="' . (int) $logo['width'] . '" height="' . (int) $logo['height'] . '"'
+				: '';
+			$brand_html = '<div class="jtc__brand"><img class="jtc__logo" src="' . esc_url( $logo['url'] ) . '" alt="' . esc_attr( $logo['alt'] ) . '"' . $dims . ' decoding="async" data-jtc-skip></div>';
+		}
 
-		$classes = 'jtc jtc--' . $layout . ' jtc--' . $pos . ( $legal ? ' jtc--legal' : '' ) . ( $s['use_elementor_kit'] ? ' jtc--kit' : '' );
+		$classes = 'jtc jtc--' . $layout . ' jtc--' . $pos . ( $legal ? ' jtc--legal' : '' ) . ( $s['use_elementor_kit'] ? ' jtc--kit' : '' ) . ( $brand_html ? ' jtc--has-logo' : '' );
 		?>
 <div id="jtc" class="<?php echo esc_attr( $classes ); ?>" hidden data-jtc-skip>
 	<div class="jtc__backdrop" data-jtc-backdrop></div>
 	<div class="jtc__dialog" role="dialog" aria-modal="<?php echo 'modal' === $layout && ! $legal ? 'true' : 'false'; ?>" aria-labelledby="jtc-title" aria-describedby="jtc-msg" tabindex="-1">
 		<section class="jtc__view jtc__view--main" data-jtc-view="main">
+			<?php echo $brand_html; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above ?>
 			<p class="jtc__title" id="jtc-title"><?php echo esc_html( Settings::text( 'title' ) ); ?></p>
 			<p class="jtc__msg" id="jtc-msg"><?php echo wp_kses( $message, [ 'a' => [ 'href' => [] ] ] ); ?></p>
 			<div class="jtc__actions">
@@ -262,6 +271,7 @@ final class Frontend {
 		</section>
 
 		<section class="jtc__view jtc__view--settings" data-jtc-view="settings" hidden>
+			<?php echo $brand_html; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above ?>
 			<p class="jtc__title"><?php echo esc_html( Settings::text( 'settings_title' ) ); ?></p>
 			<div class="jtc__cats">
 				<?php foreach ( $cats as $cat => $services ) : ?>

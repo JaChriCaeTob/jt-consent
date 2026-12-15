@@ -66,13 +66,11 @@ final class Consent_Log {
 		if ( 'cross-site' === strtolower( (string) ( $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '' ) ) ) {
 			return false;
 		}
-		$origin = (string) ( $_SERVER['HTTP_ORIGIN'] ?? '' );
-		if ( '' !== $origin ) {
-			$oh   = strtolower( (string) wp_parse_url( $origin, PHP_URL_HOST ) );
-			$site = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-			if ( ! $oh || ! $site || preg_replace( '/^www\./', '', $oh ) !== preg_replace( '/^www\./', '', $site ) ) {
-				return false;
-			}
+		$src  = (string) ( $_SERVER['HTTP_ORIGIN'] ?? ( $_SERVER['HTTP_REFERER'] ?? '' ) );
+		$oh   = strtolower( (string) wp_parse_url( $src, PHP_URL_HOST ) );
+		$site = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( ! $oh || ! $site || preg_replace( '/^www\./', '', $oh ) !== preg_replace( '/^www\./', '', $site ) ) {
+			return false;
 		}
 		return true;
 	}

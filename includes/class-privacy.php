@@ -53,9 +53,16 @@ final class Privacy {
 		$html = '';
 
 		$html .= "<{$h}>" . esc_html( $de ? 'Einwilligungsverwaltung (Cookie-Banner)' : 'Consent management (cookie banner)' ) . "</{$h}>";
-		$html .= '<p>' . esc_html( $de
-			? 'Wir verwenden ein selbst betriebenes Einwilligungstool. Es speichert Ihre Auswahl im Cookie „jtc_consent“ (Laufzeit ' . (int) Settings::get( 'cookie_days' ) . ' Tage) und – als Nachweis nach Art. 7 Abs. 1 DSGVO – eine zufällige Einwilligungs-ID, die getroffene Auswahl, die Version der Einstellungen und den Zeitpunkt auf unserem Server. IP-Adressen werden dabei nicht gespeichert. Die Protokolle werden nach ' . (int) Settings::get( 'log_days' ) . ' Tagen gelöscht. Daten an Dritte werden nicht übermittelt.'
-			: 'We use a self-hosted consent tool. It stores your choice in the "jtc_consent" cookie (' . (int) Settings::get( 'cookie_days' ) . ' days) and, as proof under Art. 7 (1) GDPR, a random consent ID, your choice, the settings version and a timestamp on our server. No IP addresses are stored. Logs are deleted after ' . (int) Settings::get( 'log_days' ) . ' days. No data is shared with third parties.' ) . '</p>';
+		$has_log = (bool) Settings::get( 'log' );
+		if ( $has_log ) {
+			$html .= '<p>' . esc_html( $de
+				? 'Wir verwenden ein selbst betriebenes Einwilligungstool. Es speichert Ihre Auswahl im Cookie „jtc_consent“ (Laufzeit ' . (int) Settings::get( 'cookie_days' ) . ' Tage) und – als Nachweis nach Art. 7 Abs. 1 DSGVO – eine zufällige Einwilligungs-ID, die getroffene Auswahl, die Version der Einstellungen und den Zeitpunkt auf unserem Server. IP-Adressen werden dabei nicht gespeichert. Die Protokolle werden nach ' . (int) Settings::get( 'log_days' ) . ' Tagen gelöscht. Daten an Dritte werden nicht übermittelt.'
+				: 'We use a self-hosted consent tool. It stores your choice in the "jtc_consent" cookie (' . (int) Settings::get( 'cookie_days' ) . ' days) and, as proof under Art. 7 (1) GDPR, a random consent ID, your choice, the settings version and a timestamp on our server. No IP addresses are stored. Logs are deleted after ' . (int) Settings::get( 'log_days' ) . ' days. No data is shared with third parties.' ) . '</p>';
+		} else {
+			$html .= '<p>' . esc_html( $de
+				? 'Wir verwenden ein selbst betriebenes Einwilligungstool. Es speichert Ihre Auswahl lokal im Cookie „jtc_consent“ (Laufzeit ' . (int) Settings::get( 'cookie_days' ) . ' Tage). Daten an Dritte werden nicht übermittelt.'
+				: 'We use a self-hosted consent tool. It stores your choice locally in the "jtc_consent" cookie (' . (int) Settings::get( 'cookie_days' ) . ' days). No data is shared with third parties.' ) . '</p>';
+		}
 		$html .= '<p>' . esc_html( self::legal_basis( 'necessary', $de ) ) . '</p>';
 
 		foreach ( Services::enabled() as $def ) {

@@ -50,7 +50,7 @@
 .jtc--bar .jtc__dialog { width: 100%; border-radius: 0; border-width: 4px 0 0; padding: 22px 24px; }
 .jtc--bar .jtc__view--main { max-width: 1140px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto; gap: 2px 40px; align-items: center; }
 .jtc--bar .jtc__view--main > * { grid-column: 1; }
-.jtc--bar .jtc__view--main .jtc__actions { grid-column: 2; grid-row: 1 / span 3; margin: 0; width: 360px; }
+.jtc--bar .jtc__view--main .jtc__actions { grid-column: 2; grid-row: 1 / span 4; margin: 0; width: 360px; }
 .jtc--bar .jtc__view--settings { max-width: 760px; margin: 0 auto; }
 
 .jtc--modal { align-items: center; justify-content: center; pointer-events: auto; }
@@ -58,6 +58,10 @@
 .jtc--modal .jtc__dialog { width: 580px; max-width: 100%; }
 .jtc--modal.jtc--legal { align-items: flex-end; pointer-events: none; }
 .jtc--modal.jtc--legal .jtc__backdrop { display: none; }
+
+/* ---------- Branding (Site Logo pulled from Elementor Site Settings / WP Site Identity) ---------- */
+.jtc__brand { margin: 0 0 12px; display: flex; align-items: center; }
+.jtc__logo { display: block; max-height: 36px; max-width: 160px; width: auto; height: auto; object-fit: contain; object-position: left center; }
 
 /* ---------- Typography (Standard Kit primary/heading + text) ---------- */
 .jtc__title {
@@ -187,6 +191,8 @@
 @media (max-width: 640px) {
 	.jtc { padding: 10px; }
 	.jtc__dialog { padding: 20px 18px 16px; font-size: 14.5px; line-height: 1.55; }
+	.jtc__brand { margin-bottom: 10px; }
+	.jtc__logo { max-height: 28px; max-width: 132px; }
 	.jtc__title { font-size: 18px; }
 	.jtc--bar { padding: 0; }
 	.jtc--bar .jtc__view--main { display: block; }

@@ -9,7 +9,13 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Integrations {
 
+	private static bool $compat_inited = false;
+
 	public static function init_compat(): void {
+		if ( self::$compat_inited ) {
+			return;
+		}
+		self::$compat_inited = true;
 		// Keep the runtime out of JS delay / combine / defer features of optimisation plugins (standalone & JT Suite).
 		$js_path = trim( (string) wp_parse_url( JTC_URL . 'assets/js', PHP_URL_PATH ), '/' );
 		$tokens  = [ 'jtc-runtime', 'jtc-config', 'JTC_CONFIG', 'JTConsent', $js_path, 'jt-consent/assets/js', 'jt-suite/modules/jt-consent/assets/js' ];
@@ -268,5 +274,3 @@ final class Integrations {
 		return true;
 	}
 }
-
-add_action( 'plugins_loaded', [ Integrations::class, 'init_compat' ] );

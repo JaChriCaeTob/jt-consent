@@ -112,7 +112,10 @@
 	});
 
 	root.addEventListener('keydown', function (e) {
-		if (e.key === 'Escape' && API.decided()) { hide(); return; }
+		if (e.key === 'Escape') {
+			if (API.decided()) { hide(); return; }
+			if (views.settings && !views.settings.hidden) { setView('main'); return; }
+		}
 		if (e.key !== 'Tab' || dialog.getAttribute('aria-modal') !== 'true') return;
 		var f = Array.prototype.slice.call(dialog.querySelectorAll('a[href], button, input:not([disabled]), summary'))
 			.filter(function (el) { return el.offsetParent !== null; });
